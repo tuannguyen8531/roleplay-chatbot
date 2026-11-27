@@ -1,7 +1,7 @@
 [project]
 name = "roleplay-chatbot"
 version = "1.1.0"
-description = "Local AI-powered roleplay chatbot using Ollama and LangGraph"
+description = "Roleplay chatbot backend with persistent memory, CLI, and FastAPI"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
@@ -21,8 +21,10 @@ dependencies = [
 ]
 
 [project.scripts]
-cli = "main:main"
-api = "app.api.__main__:main"
+cli = "src.cli.chat:main"
+api = "src.api.__main__:main"
+serve = "src.api.__main__:main"
+test = "src.cli.test:main"
 
 [tool.uv]
 package = true
@@ -35,4 +37,29 @@ build-backend = "setuptools.build_meta"
 py-modules = ["main"]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["src*"]
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.390",
+    "pytest>=8.3.0",
+    "ruff>=0.9.0",
+]
+
+[tool.pytest.ini_options]
+cache_dir = ".cache/pytest"
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+cache-dir = ".cache/ruff"
+target-version = "py314"
+line-length = 130
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pyright]
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"

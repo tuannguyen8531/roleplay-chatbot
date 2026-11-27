@@ -1,0 +1,496 @@
+"""
+AI Roleplay Chatbot — Terminal REPL
+
+A local AI-powered roleplay chatbot using Ollama + LangGraph.
+Run: uv run python main.py
+"""
+
+import argparse
+import os
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import fields
+
+import httpx
+from langgraph.checkpoint.mongodb import MongoDBSaver
+from pymongo import MongoClient
+
+from src.application.chat import get_graph_state, get_thread_character, run_chat_turn
+from src.application.runtime import (
+    connect_mongo,
+    connect_qdrant,
+    setup_background_executor,
+)
+from src.config import config
+from src.messages import message_content_to_text
+from src.models.character import Character
+from src.services.characters import get_character, list_characters
+from src.services.threads import (
+    delete_thread as delete_thread_records,
+)
+from src.services.threads import (
+    find_recent_threads,
+    get_latest_thread,
+    make_thread_id,
+    touch_thread_document,
+)
+
+# ── ANSI Colors ──────────────────────────────────────────────────────────────
+
+RESET = "\033[0m"
+BOLD = "\033[1m"
+DIM = "\033[2m"
+CYAN = "\033[36m"
+GREEN = "\033[32m"
+YELLOW = "\033[33m"
+MAGENTA = "\033[35m"
+RED = "\033[31m"
+
+
+def parse_args() -> argparse.Namespace:
+    """Parse CLI flags for startup workflow overrides."""
+    parser = argparse.ArgumentParser(
+        description="Local AI-powered roleplay chatbot using Ollama/Gemini + LangGraph.",
+    )
+    parser.add_argument(
+        "-p",
+        "--provider",
+        choices=["ollama", "gemini"],
+        help="Override LLM_PROVIDER from environment.",
+    )
+    parser.add_argument(
+        "-c",
+        "--config",
+        action="store_true",
+        help="Print the effective config and exit.",
+    )
+    parser.add_argument(
+        "-l",
+        "--list",
+        action="store_true",
+        help="List available characters and exit.",
+    )
+
+    session_group = parser.add_mutually_exclusive_group()
+    session_group.add_argument(
+        "-n",
+        "--new",
+        metavar="SLUG",
+        help="Select a character and start a new thread.",
+    )
+    session_group.add_argument(
+        "-r",
+        "--resume",
+        metavar="SLUG",
+        help="Resume the latest thread for a character, or start a new one.",
+    )
+    session_group.add_argument(
+        "-t",
+        "--thread",
+        metavar="ID",
+        help="Resume a specific thread id.",
+    )
+    return parser.parse_args()
+
+
+def apply_cli_overrides(args: argparse.Namespace):
+    """Apply CLI overrides after .env/env loading."""
+    if args.provider:
+        config.llm_provider = args.provider
+
+
+def _display_value(name: str, value) -> str:
+    """Render config values while avoiding printing secrets in full."""
+    if "key" in name.lower() or "password" in name.lower():
+        return "<set>" if value else ""
+    return str(value)
+
+
+def print_effective_config():
+    """Print the current effective config, including derived URLs/models."""
+    print(f"{BOLD}Effective config:{RESET}")
+    for field in fields(config):
+        value = getattr(config, field.name)
+        print(f"{field.name}: {_display_value(field.name, value)}")
+    print(f"active_model: {config.active_model}")
+    print(f"utility_model: {config.utility_model}")
+    print(f"mongodb_uri: mongodb://{config.mongodb_user}:<hidden>@{config.mongodb_host}:{config.mongodb_port}")
+    print(f"qdrant_url: {config.qdrant_url}")
+
+
+def print_character_list():
+    """Print available characters from the active character store."""
+    rows = [(slug, character) for slug in list_characters() if (character := get_character(slug)) is not None]
+
+    if not rows:
+        print(f"{YELLOW}No characters found.{RESET}")
+        return
+
+    slug_width = max(len("slug"), *(len(slug) for slug, _ in rows))
+    name_width = max(len("name"), *(len(character.name) for _, character in rows))
+
+    print(f"{BOLD}Available characters:{RESET}")
+    print(f"{DIM}{'slug'.ljust(slug_width)}  {'name'.ljust(name_width)}  background{RESET}")
+    print(f"{DIM}{'-' * slug_width}  {'-' * name_width}  {'-' * 48}{RESET}")
+
+    for slug, character in rows:
+        preview = character.background.replace("\n", " ")
+        if len(preview) > 48:
+            preview = f"{preview[:45]}..."
+        print(f"{slug.ljust(slug_width)}  {character.name.ljust(name_width)}  {preview}")
+
+
+class Spinner:
+    """Animated spinner for terminal — shows while AI is thinking."""
+
+    FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
+    def __init__(self, message: str = "thinking"):
+        self.message = message
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def _animate(self):
+        i = 0
+        while not self._stop_event.is_set():
+            frame = self.FRAMES[i % len(self.FRAMES)]
+            print(f"\r{DIM}{frame} {self.message}...{RESET}", end="", flush=True)
+            i += 1
+            self._stop_event.wait(0.1)
+        # Clear the spinner line
+        print(f"\r{' ' * (len(self.message) + 10)}\r", end="", flush=True)
+
+    def start(self):
+        self._stop_event.clear()
+        self._thread = threading.Thread(target=self._animate, daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._stop_event.set()
+        if self._thread:
+            self._thread.join()
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, *args):
+        self.stop()
+
+
+def select_character() -> Character:
+    """Interactive character selection."""
+    characters = list_characters()
+
+    print(f"{YELLOW}{BOLD}Available Characters:{RESET}")
+    for i, name in enumerate(characters, 1):
+        char = get_character(name)
+        if char:
+            preview = char.background.replace("\n", " ")
+            if len(preview) > 60:
+                preview = f"{preview[:57]}..."
+            print(f"  {CYAN}{i}.{RESET} {BOLD}{char.name}{RESET} — {DIM}{preview}{RESET}")
+
+    print()
+    while True:
+        choice = input(f"{YELLOW}Select character (1-{len(characters)}) or name: {RESET}").strip()
+
+        # Try as number
+        try:
+            idx = int(choice) - 1
+            if 0 <= idx < len(characters):
+                char = get_character(characters[idx])
+                if char:
+                    return char
+        except ValueError:
+            pass
+
+        # Try as name
+        char = get_character(choice)
+        if char:
+            return char
+
+        print(f"{RED}Unknown character. Try again.{RESET}")
+
+
+def print_character_greeting(character: Character):
+    """Display the character's greeting message."""
+    print(f"\n{DIM}{'─' * 56}{RESET}")
+    print(f"{GREEN}{BOLD}{character.name}:{RESET} {character.greeting}")
+    print(f"{DIM}{'─' * 56}{RESET}")
+    print(f"{DIM}Commands: 'quit' to exit · 'switch' to change character · 'clear' to start new thread{RESET}\n")
+
+
+def select_thread(character: Character, mongo_client: MongoClient, qdrant_client=None) -> str | None:
+    """
+    Let user choose to resume an existing thread, start a new one, or delete one.
+
+    Returns thread_id string, or None for a new thread.
+    """
+    while True:
+        # Find distinct thread_ids that match this character
+        threads = find_recent_threads(character, mongo_client, limit=10)
+
+        if not threads:
+            return None  # No existing threads, start new
+
+        print(f"\n{YELLOW}{BOLD}Existing conversations:{RESET}")
+        print(f"  {CYAN}0.{RESET} {BOLD}New conversation{RESET}")
+        for i, t in enumerate(threads, 1):
+            steps = t.get("step", "?")
+            print(f"  {CYAN}{i}.{RESET} {t['_id']} {DIM}({steps} steps){RESET}")
+
+        print()
+        choice = input(f"{YELLOW}Select (0 for new, 1-{len(threads)} to resume, d<number> to delete, e.g. d1): {RESET}").strip()
+
+        if not choice:
+            continue
+
+        # Check if delete command (e.g. d1 or d 1 or del1)
+        is_delete = False
+        idx_str = choice
+        if choice.lower().startswith("d"):
+            is_delete = True
+            idx_str = choice[3:].strip() if choice.lower().startswith("del") else choice[1:].strip()
+
+        try:
+            idx = int(idx_str)
+            if is_delete:
+                if 1 <= idx <= len(threads):
+                    target_thread = threads[idx - 1]["_id"]
+                    result = delete_thread_records(target_thread, mongo_client, qdrant_client)
+                    print(f"Deleted session {target_thread}: {result['mongo_records_deleted']} MongoDB records")
+                    # Loop will re-query and re-display updated list
+                    continue
+                else:
+                    print(f"{RED}Invalid thread number to delete.{RESET}")
+            else:
+                if idx == 0:
+                    return None
+                if 1 <= idx <= len(threads):
+                    return threads[idx - 1]["_id"]
+        except ValueError:
+            pass
+
+        print(f"{RED}Invalid input. Use 0, a number, or d<number> to delete.{RESET}")
+
+
+def run_chat(
+    character: Character,
+    checkpointer: MongoDBSaver,
+    thread_id: str,
+    bg_executor: ThreadPoolExecutor | None = None,
+    qdrant_client=None,
+    mongo_client: MongoClient | None = None,
+):
+    """
+    Main chat loop for a single character session.
+
+    Uses LangGraph with MongoDB checkpointer for persistent conversations.
+    """
+    # Check if resuming — load existing state
+    existing_state = get_graph_state(thread_id, checkpointer)
+    is_resume = existing_state.values.get("messages", []) != []
+
+    if is_resume:
+        messages = existing_state.values["messages"]
+        print(f"\n{DIM}{'─' * 56}{RESET}")
+        print(f"{GREEN}↻ Resuming thread: {thread_id} ({len(messages)} messages){RESET}")
+        # Show last few messages for context
+        recent = messages[-4:]  # last 2 exchanges
+        for msg in recent:
+            role = msg.type
+            content = message_content_to_text(msg.content)
+            if role == "human":
+                print(f"  {CYAN}You:{RESET} {content[:80]}{'...' if len(content) > 80 else ''}")
+            else:
+                print(f"  {GREEN}{character.name}:{RESET} {content[:80]}{'...' if len(content) > 80 else ''}")
+        print(f"{DIM}{'─' * 56}{RESET}\n")
+    else:
+        print_character_greeting(character)
+
+    print(f"{DIM}Thread: {thread_id}{RESET}\n")
+
+    while True:
+        # Get user input
+        try:
+            user_input = input(f"{CYAN}{BOLD}You:{RESET} ").strip()
+        except KeyboardInterrupt, EOFError:
+            print(f"\n{DIM}Goodbye!{RESET}")
+            return "quit"
+
+        if not user_input:
+            continue
+
+        # Handle commands
+        if user_input.lower() == "quit":
+            print(f"\n{DIM}Farewell, traveler.{RESET}")
+            return "quit"
+        elif user_input.lower() == "switch":
+            return "switch"
+        elif user_input.lower() == "clear":
+            # Start a new thread (old one remains in MongoDB)
+            thread_id = make_thread_id(character)
+            print(f"{DIM}New conversation started.{RESET}")
+            print(f"{DIM}Thread: {thread_id}{RESET}\n")
+            print_character_greeting(character)
+            continue
+
+        # Invoke the graph with spinner
+        try:
+            with Spinner(f"{character.name} is thinking"):
+                result = run_chat_turn(
+                    character=character,
+                    thread_id=thread_id,
+                    message=user_input,
+                    checkpointer=checkpointer,
+                    bg_executor=bg_executor,
+                )
+                if mongo_client is not None:
+                    touch_thread_document(mongo_client, character, thread_id, result=result)
+
+            # Extract AI response from result
+            ai_message = result["messages"][-1]
+            print(f"{GREEN}{BOLD}{character.name}:{RESET} {message_content_to_text(ai_message.content)}")
+
+        except Exception as e:
+            print(f"\n{RED}Error: {e}{RESET}")
+            print(f"{DIM}Make sure Ollama is running: ollama serve{RESET}")
+
+        print()
+
+
+def validate_llm_provider():
+    """Validate configured LLM provider dependencies."""
+    # Check if Gemini is configured
+    if config.llm_provider.lower() == "gemini":
+        print(f"{DIM}Using Gemini provider with model {config.gemini_model}...{RESET}")
+        api_key = config.gemini_api_key or os.getenv("GOOGLE_API_KEY")
+        if not api_key:
+            print(f"{RED}✗ Gemini API key is missing. Set GEMINI_API_KEY in .env or GOOGLE_API_KEY in environment.{RESET}")
+            sys.exit(1)
+        print(f"{GREEN}✓ Gemini configuration checked (API key present).{RESET}")
+
+    # Check if Ollama is reachable
+    print(f"{DIM}Connecting to Ollama at {config.ollama_base_url}...{RESET}")
+    ollama_ok = False
+    try:
+        resp = httpx.get(f"{config.ollama_base_url}/api/tags", timeout=5)
+        models = [m["name"] for m in resp.json().get("models", [])]
+        if models:
+            print(f"{GREEN}✓ Ollama connected. Available models: {', '.join(models)}{RESET}")
+            ollama_ok = True
+        else:
+            print(f"{YELLOW}⚠ Ollama connected but no models found. Run: ollama pull {config.ollama_model}{RESET}")
+            if config.llm_provider.lower() == "ollama":
+                sys.exit(1)
+
+        if ollama_ok and config.llm_provider.lower() == "ollama" and not any(config.ollama_model in m for m in models):
+            print(f"{YELLOW}⚠ Model '{config.ollama_model}' not found. Run: ollama pull {config.ollama_model}{RESET}")
+            sys.exit(1)
+
+        # Also check embedding model
+        if ollama_ok and not any(config.ollama_embed_model in m for m in models):
+            print(
+                f"{YELLOW}⚠ Embedding model '{config.ollama_embed_model}' not found. "
+                f"Run: ollama pull {config.ollama_embed_model}{RESET}"
+            )
+            print(f"  {DIM}Conversation archive will be disabled until the model is available.{RESET}")
+    except (httpx.ConnectError, httpx.TimeoutException, Exception) as e:
+        if config.llm_provider.lower() == "ollama":
+            print(f"{RED}✗ Cannot connect to Ollama ({e}). Make sure it's running:{RESET}")
+            print(f"  {DIM}ollama serve{RESET}")
+            sys.exit(1)
+        else:
+            print(f"{YELLOW}⚠ Ollama not reachable ({e}). Local conversation archive and embedding features disabled.{RESET}")
+
+
+def run_single_cli_session(
+    args: argparse.Namespace,
+    mongo_client: MongoClient,
+    checkpointer: MongoDBSaver,
+    bg_executor: ThreadPoolExecutor,
+    qdrant_client=None,
+):
+    """Run a non-interactive startup selection from --new/--resume/--thread."""
+    if args.thread:
+        character = get_thread_character(args.thread, checkpointer)
+        if character is None:
+            print(f"{RED}Cannot resolve character for thread: {args.thread}{RESET}")
+            sys.exit(1)
+        thread_id = args.thread
+    else:
+        slug = args.new or args.resume
+        character = get_character(slug)
+        if character is None:
+            print(f"{RED}Unknown character: {slug}{RESET}")
+            sys.exit(1)
+
+        if args.new:
+            thread_id = make_thread_id(character)
+        else:
+            thread_id = get_latest_thread(character, mongo_client) or make_thread_id(character)
+
+    print(f"\n{GREEN}✓ Playing as {BOLD}{character.name}{RESET}")
+    run_chat(character, checkpointer, thread_id, bg_executor, qdrant_client, mongo_client)
+
+
+def main():
+    """Main entry point."""
+    args = parse_args()
+    apply_cli_overrides(args)
+
+    if args.config:
+        print_effective_config()
+        return
+
+    if not args.list:
+        validate_llm_provider()
+
+    mongo_client, checkpointer = connect_mongo()
+
+    if args.list:
+        print_character_list()
+        return
+
+    try:
+        qdrant_client = connect_qdrant()
+    except Exception as exc:
+        qdrant_client = None
+        print(f"{YELLOW}Qdrant unavailable ({exc}). Conversation archive disabled.{RESET}")
+
+    print()
+
+    bg_executor = setup_background_executor()
+
+    if args.new or args.resume or args.thread:
+        run_single_cli_session(
+            args,
+            mongo_client,
+            checkpointer,
+            bg_executor,
+            qdrant_client=qdrant_client,
+        )
+        return
+
+    # Main loop: select character → chat → repeat
+    while True:
+        character = select_character()
+        print(f"\n{GREEN}✓ Playing as {BOLD}{character.name}{RESET}")
+
+        # Let user resume existing thread or start new
+        existing_thread = select_thread(character, mongo_client, qdrant_client=qdrant_client)
+        thread_id = existing_thread or make_thread_id(character)
+
+        result = run_chat(character, checkpointer, thread_id, bg_executor, qdrant_client, mongo_client)
+
+        if result == "quit":
+            break
+        # result == "switch" → loop back to character selection
+
+    print(f"\n{MAGENTA}{BOLD}Thanks for playing! 🎭{RESET}\n")
+
+
+if __name__ == "__main__":
+    main()

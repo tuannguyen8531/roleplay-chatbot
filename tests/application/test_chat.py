@@ -1,0 +1,70 @@
+"""Exercise the real LangGraph with local checkpoints and a fake model."""
+
+import unittest
+from unittest.mock import Mock, patch
+
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.memory import InMemorySaver
+
+from src.application.chat import get_graph_state, run_chat_turn
+from src.config import config
+from src.services.characters import get_character
+
+
+class ChatTests(unittest.TestCase):
+    def setUp(self):
+        self.character = get_character("aria")
+        assert self.character is not None
+        self.checkpointer = InMemorySaver()
+        self.model = Mock()
+        self.model.invoke.side_effect = lambda *args, **kwargs: AIMessage(content="Welcome back, traveler.")
+        for target, value in (
+            ("src.graph.nodes.entry._mongo_client", None),
+            ("src.graph.nodes.entry._qdrant_client", None),
+            ("src.graph.nodes.generate.get_llm", Mock(return_value=self.model)),
+            ("src.graph.nodes.generate.log_ai_request", Mock(return_value="call")),
+            ("src.graph.nodes.generate.log_ai_response", Mock()),
+        ):
+            mock = patch(target, value)
+            mock.start()
+            self.addCleanup(mock.stop)
+
+    def turn(self, message, **kwargs):
+        assert self.character is not None
+        return run_chat_turn(
+            character=self.character,
+            thread_id="aria-test",
+            message=message,
+            checkpointer=self.checkpointer,
+            **kwargs,
+        )
+
+    def test_resume_retains_character_and_conversation(self):
+        self.turn("My name is Rowan.")
+        result = self.turn("Do you remember me?")
+        self.assertEqual(result["turn_count"], 2)
+        self.assertEqual(len(result["messages"]), 4)
+        self.assertEqual(result["messages"][0].content, "My name is Rowan.")
+        state = get_graph_state("aria-test", self.checkpointer)
+        self.assertEqual(state.values["character_name"], "Aria")
+        self.assertEqual(state.values["thread_id"], "aria-test")
+
+    def test_summary_survives_history_trimming(self):
+        with (
+            patch.object(config, "max_history_messages", 2),
+            patch("src.graph.nodes.entry._summarize_messages", return_value="Rowan entered the forest."),
+        ):
+            self.turn("I enter the forest.")
+            result = self.turn("What do I see?")
+        self.assertEqual(result["conversation_summary"], "Rowan entered the forest.")
+        self.assertEqual([m.type for m in result["messages"]], ["human", "ai"])
+        self.assertIn("Rowan entered the forest.", self.model.invoke.call_args.args[0][0].content)
+
+    def test_diary_is_scheduled_through_shared_workflow(self):
+        executor = Mock()
+        with patch.object(config, "diary_interval", 1):
+            self.turn("Call me Rowan.", bg_executor=executor)
+        executor.submit.assert_called_once()
+        snapshot = executor.submit.call_args.args[1]
+        self.assertEqual(snapshot["character_name"], "Aria")
+        self.assertEqual(len(snapshot["messages"]), 2)

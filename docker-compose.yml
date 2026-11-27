@@ -1,6 +1,6 @@
 services:
   mongodb:
-    image: mongo:latest
+    image: mongo:8.2
     container_name: chatbot-mongo
     restart: unless-stopped
     ports:
@@ -16,7 +16,7 @@ services:
       - chatbot
 
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.17.0
     container_name: chatbot-qdrant
     restart: unless-stopped
     ports:

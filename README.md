@@ -2,14 +2,14 @@
 
 Local AI roleplay chatbot built with LangGraph, MongoDB, Qdrant, and either Ollama or Gemini.
 
-The app is currently a terminal CLI. It persists conversation state in MongoDB, keeps long-term facts per character, and uses Qdrant plus local embeddings for recall/archive search.
+The project currently provides a terminal CLI and a FastAPI backend. A Vue + TypeScript web frontend is planned under `web/`. It persists conversation state in MongoDB, keeps long-term facts per character, and uses Qdrant plus local embeddings for recall/archive search.
 
 ## Features
 
 - Roleplay as configurable characters.
 - Persistent conversations through LangGraph MongoDB checkpoints.
 - Character definitions loaded from MongoDB at runtime.
-- `characters.json` is used as seed/default data for first startup.
+- `configs/characters.json` is used as seed/default data for first startup.
 - Long-term user facts stored in MongoDB.
 - Conversation archive and semantic recall through Qdrant.
 - Supports Ollama and Gemini providers.
@@ -18,7 +18,7 @@ The app is currently a terminal CLI. It persists conversation state in MongoDB, 
 
 ## Requirements
 
-- Python 3.12+
+- Python 3.14+
 - `uv`
 - Docker and Docker Compose
 - Ollama, if using the `ollama` provider
@@ -128,7 +128,7 @@ uv run cli --config
 Start the API server:
 
 ```bash
-uv run api
+uv run serve
 ```
 
 Open API docs:
@@ -140,7 +140,7 @@ http://localhost:8000/docs
 For development reload:
 
 ```bash
-uv run uvicorn app.api.app:app --host 127.0.0.1 --port 8000 --reload
+uv run uvicorn src.api.app:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 ## CLI Flags
@@ -168,28 +168,30 @@ clear   Start a new thread for the current character
 
 ## API MVP
 
+The canonical API base path is `/api`. Existing unprefixed endpoints remain available for compatibility.
+
 The API is turn-based. The server does not hold a chat loop; each message request processes one user turn and returns one AI response.
 
 ```text
-GET    /health
-GET    /config
-POST   /chat
-GET    /characters
-GET    /characters/{slug}
+GET    /api/health
+GET    /api/config
+POST   /api/chat
+GET    /api/characters
+GET    /api/characters/{slug}
 
-POST   /threads
-GET    /threads
-GET    /threads/{thread_id}
-DELETE /threads/{thread_id}
+POST   /api/threads
+GET    /api/threads
+GET    /api/threads/{thread_id}
+DELETE /api/threads/{thread_id}
 
-POST   /threads/{thread_id}/messages
-GET    /threads/{thread_id}/messages
+POST   /api/threads/{thread_id}/messages
+GET    /api/threads/{thread_id}/messages
 ```
 
 Send a chat message directly:
 
 ```bash
-curl -X POST http://localhost:8000/chat \
+curl -X POST http://localhost:8000/api/chat \
   -H 'Content-Type: application/json' \
   -d '{"character":"aria","message":"Hello"}'
 ```
@@ -197,7 +199,7 @@ curl -X POST http://localhost:8000/chat \
 If `thread_id` is omitted, `/chat` creates a new thread. If `thread_id` is provided, the API verifies that the thread belongs to the requested character.
 
 ```bash
-curl -X POST http://localhost:8000/chat \
+curl -X POST http://localhost:8000/api/chat \
   -H 'Content-Type: application/json' \
   -d '{"character":"aria","thread_id":"aria-1234abcd","message":"Continue."}'
 ```
@@ -205,7 +207,7 @@ curl -X POST http://localhost:8000/chat \
 Create a thread:
 
 ```bash
-curl -X POST http://localhost:8000/threads \
+curl -X POST http://localhost:8000/api/threads \
   -H 'Content-Type: application/json' \
   -d '{"character_slug":"aria"}'
 ```
@@ -213,7 +215,7 @@ curl -X POST http://localhost:8000/threads \
 Send a message:
 
 ```bash
-curl -X POST http://localhost:8000/threads/aria-1234abcd/messages \
+curl -X POST http://localhost:8000/api/threads/aria-1234abcd/messages \
   -H 'Content-Type: application/json' \
   -d '{"message":"Do you remember what happened last time?"}'
 ```
@@ -228,10 +230,10 @@ On startup, the app:
 
 1. Connects to MongoDB.
 2. Creates indexes for the `characters` collection.
-3. Seeds missing default characters from `characters.json`.
+3. Seeds missing default characters from `configs/characters.json`.
 4. Loads active characters from MongoDB into runtime cache.
 
-Existing MongoDB character documents are not overwritten by `characters.json`.
+Existing MongoDB character documents are not overwritten by `configs/characters.json`.
 
 Typical character document:
 
@@ -253,25 +255,48 @@ Typical character document:
 ## Project Structure
 
 ```text
-main.py                         CLI entrypoint
-characters.json                 Default character seed data
-docker-compose.yml              MongoDB and Qdrant services
-app/api/app.py                  FastAPI application and endpoints
-app/api/__main__.py             API server entrypoint using API_HOST/API_PORT
-app/api/schemas.py              API request/response schemas
-app/config.py                   Environment-based configuration
-app/llm.py                      LLM provider factory
-app/logger.py                   Request/response logging
-app/runtime.py                  Shared CLI/API runtime helpers
-app/models/character.py         Character model and MongoDB store init
-app/models/state.py             LangGraph state schema
-app/graph/builder.py            LangGraph assembly
-app/graph/nodes/entry.py        Facts, RAG, summarization, trimming
-app/graph/nodes/generate.py     Main response generation
-app/graph/nodes/diary.py        Long-term fact extraction
-app/memory/facts_store.py       MongoDB fact storage
-app/memory/conversation_archive.py  Qdrant archive and retrieval
+src/api/             FastAPI factory, routes, schemas, and lifecycle
+src/cli/             Terminal chat and test commands
+src/application/     Shared conversation workflows and runtime initialization
+src/services/        Database storage, LLM providers, and logging
+src/models/          Character definitions and graph state
+src/graph/           Context, response generation, and diary nodes
+src/paths.py         Shared configuration and runtime paths
+configs/             Default character seed data
+runtime/             Generated logs (ignored by Git)
+tests/               Backend regression tests
+web/                 Planned Vue + TypeScript frontend
+.database/           MongoDB and Qdrant bind mounts (ignored by Git)
+main.py              Compatibility entrypoint for terminal chat
 ```
+
+See [Architecture](docs/ARCHITECTURE.md) for responsibilities and migration notes,
+and [Web frontend](web/README.md) for the next development phase.
+
+## Development
+
+```bash
+uv sync
+uv run test --fix
+uv run test
+```
+
+The validation command follows `novel-ai-trans`: Ruff lint, Ruff formatting,
+Pyright, then pytest. `--fix` applies safe lint fixes and formatting. Each stage
+prints a PASS/FAIL summary, and any failed stage makes the command exit nonzero.
+Frontend validation will be added when the web application is implemented.
+
+Skip individual stages with `--no-lint`, `--no-format`, `--no-pyright`, or
+`--no-pytest`. Forward pytest arguments after `--`, for example:
+
+```bash
+uv run test -- --ignore=tests/api
+uv run test -- -k chat
+```
+
+Development tools are installed by `uv sync`. Tests use mocks and do not require
+MongoDB, Qdrant, or an LLM server.
+`uv run api` remains an alias for `uv run serve`.
 
 ## Notes
 
