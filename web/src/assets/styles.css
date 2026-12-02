@@ -766,6 +766,82 @@
   animation: chronicle-ember-sweep 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* First-load Grand 12-Arcana Ritual Circle Splash */
+@keyframes grimoire-intro-emerge {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+}
+
+.grimoire-intro-circle {
+  animation: grimoire-intro-emerge 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.grimoire-orbit-ccw {
+  animation: astral-spin-reverse 20s linear infinite;
+}
+
+.grimoire-intro-leave-active {
+  transition:
+    opacity 640ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 680ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 640ms ease-out;
+}
+
+.grimoire-intro-leave-to {
+  opacity: 0;
+  transform: scale(1.07);
+  filter: blur(8px);
+}
+
+@keyframes grimoire-intro-pulse-wave {
+  0% {
+    opacity: 0;
+    transform: scale(0.62);
+  }
+  28% {
+    opacity: 0.42;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.58);
+  }
+}
+
+@keyframes grimoire-mote-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.6);
+  }
+  30% {
+    opacity: 0.85;
+  }
+  70% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-34px) scale(1.1);
+  }
+}
+
+.grimoire-intro-wave {
+  border: 1px solid color-mix(in srgb, var(--c-accent) 52%, transparent);
+  box-shadow: 0 0 32px -4px color-mix(in srgb, var(--c-accent) 35%, transparent);
+  animation: grimoire-intro-pulse-wave 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.grimoire-intro-mote {
+  animation: grimoire-mote-rise var(--mote-dur, 2.4s) ease-in-out var(--mote-delay, 0s) infinite;
+}
+
 /* Bespoke Grimoire icon hover micro-animations */
 .grimoire-door-leaf {
   transform-origin: 6px 12px;

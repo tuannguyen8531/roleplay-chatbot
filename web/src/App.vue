@@ -4,7 +4,9 @@ import { type ArcanaSymbol, getCharacterArcana } from '@/api/arcana'
 import ArcanaSigil from '@/components/ArcanaSigil.vue'
 import CreateCharacterModal from '@/components/CreateCharacterModal.vue'
 import DeleteCharacterModal from '@/components/DeleteCharacterModal.vue'
+import GrimoireEmblem from '@/components/GrimoireEmblem.vue'
 import GrimoireIcon from '@/components/GrimoireIcon.vue'
+import GrimoireIntroSplash from '@/components/GrimoireIntroSplash.vue'
 import ThreadSidebar from '@/components/ThreadSidebar.vue'
 import { useChat } from '@/composables/useChat'
 import type { CharacterSummary, CreateCharacterRequest } from '@/api/types'
@@ -20,6 +22,16 @@ const createError = ref<string | null>(null)
 const pendingDelete = ref<CharacterSummary | null>(null)
 const deleteError = ref<string | null>(null)
 const selectViewRef = ref<InstanceType<typeof CharacterSelectView> | null>(null)
+const showIntroSplash = ref(true)
+let introTimer: number | null = null
+
+function dismissIntroSplash() {
+  if (introTimer !== null) {
+    window.clearTimeout(introTimer)
+    introTimer = null
+  }
+  showIntroSplash.value = false
+}
 
 interface PortalBurst {
   id: number
@@ -135,12 +147,19 @@ onMounted(() => {
   if (saved === 'light' || saved === 'dark') {
     applyTheme(saved)
   }
+  introTimer = window.setTimeout(() => {
+    introTimer = null
+    showIntroSplash.value = false
+  }, 2200)
   void chat.init()
 })
 
 onBeforeUnmount(() => {
   if (portalTimer !== null) {
     window.clearTimeout(portalTimer)
+  }
+  if (introTimer !== null) {
+    window.clearTimeout(introTimer)
   }
   window.removeEventListener('keydown', onKeydown)
 })
@@ -159,7 +178,7 @@ onBeforeUnmount(() => {
           class="inline-flex items-center gap-3 text-left transition-opacity hover:opacity-90"
           @click="chat.showCharacters()"
         >
-          <span class="text-xl leading-none text-accent" aria-hidden="true">✦</span>
+          <GrimoireEmblem :size="28" spin-ring class="text-accent" />
           <span class="font-display text-lg font-extrabold tracking-[0.18em] text-fg-primary">
             GRIMOIRE
           </span>
@@ -266,6 +285,9 @@ onBeforeUnmount(() => {
         <ArcanaSigil :symbol="portalBurst.symbol" :size="320" />
       </div>
     </div>
+
+    <!-- First-load 12-Arcana Grand Ritual Circle Splash -->
+    <GrimoireIntroSplash :visible="showIntroSplash" @dismiss="dismissIntroSplash" />
 
     <!-- Slide-over Chronicles Drawer -->
     <Transition
