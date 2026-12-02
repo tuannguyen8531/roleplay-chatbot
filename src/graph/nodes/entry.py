@@ -22,10 +22,12 @@ from src.services.archive import (
     index_batch,
     search_archive,
 )
+from src.services.characters import get_character
 from src.services.facts import load_facts
 from src.services.llm import get_llm
 from src.services.logger import log_ai_call, log_error
 from src.utils.helpers import message_content_to_text
+from src.utils.locks import character_activity
 
 # Module-level clients — set by main.py at startup
 _mongo_client = None
@@ -52,13 +54,25 @@ def set_bg_executor(executor):
     _bg_executor = executor
 
 
-def _safe_index_batch(client, messages, character_name, thread_id):
+def _safe_index_batch(client, messages, character_name, thread_id, character_slug):
     """Safely index a batch of conversation messages in a background task."""
     try:
-        index_batch(client, messages, character_name, thread_id)
+        index_batch(client, messages, character_name, thread_id, character_slug=character_slug)
     except Exception as error:
-        log_error("Background archive indexing failed", error, character=character_name, thread_id=thread_id)
+        log_error(
+            "Background archive indexing failed",
+            error,
+            character_slug=character_slug,
+            character=character_name,
+            thread_id=thread_id,
+        )
         _archive_logger.exception("Unexpected background archive indexing failure")
+
+
+def _index_background(client, messages, character_name, thread_id, character_slug):
+    with character_activity():
+        if get_character(character_slug, by_slug=True) is not None:
+            _safe_index_batch(client, messages, character_name, thread_id, character_slug)
 
 
 # ── Embedding-based RAG Intent Classifier ────────────────────────────────────
@@ -131,7 +145,9 @@ def _get_summary_llm():
     return get_llm(model_name=config.utility_model)
 
 
-def _summarize_messages(messages: list, existing_summary: str, character_name: str) -> str:
+def _summarize_messages(
+    messages: list, existing_summary: str, character_name: str, *, character_slug: str = "", thread_id: str = ""
+) -> str:
     """
     Summarize old messages into a concise paragraph.
 
@@ -153,7 +169,9 @@ def _summarize_messages(messages: list, existing_summary: str, character_name: s
         conversation=conversation_text,
     )
 
-    response = llm.invoke([HumanMessage(content=prompt)], call_type="summarize")
+    response = llm.invoke(
+        [HumanMessage(content=prompt)], call_type="summarize", character_slug=character_slug, thread_id=thread_id
+    )
     return message_content_to_text(response.content).strip()
 
 
@@ -193,12 +211,14 @@ def entry_node(state: RoleplayState) -> dict:
     current_summary = state.get("conversation_summary", "")
     turn_count = state.get("turn_count", 0)
     thread_id = state.get("thread_id", "")
+    character_slug = state.get("character_slug", "")
 
     # 1. Load long-term facts
     if _mongo_client is not None:
         facts = load_facts(
             _mongo_client,
             character_name=state["character_name"],
+            character_slug=state.get("character_slug", "") if state.get("generated_slug") else "",
         )
         updates["long_term_facts"] = facts
 
@@ -239,6 +259,7 @@ def entry_node(state: RoleplayState) -> dict:
                     "rag_search",
                     query=latest_user_msg,
                     thread_id=thread_id,
+                    character_slug=character_slug,
                     results_count=len(results),
                     top_score=results[0]["score"],
                 )
@@ -258,18 +279,21 @@ def entry_node(state: RoleplayState) -> dict:
         if _qdrant_client is not None and messages_to_remove:
             if _bg_executor is not None:
                 _bg_executor.submit(
-                    _safe_index_batch,
+                    _index_background,
                     _qdrant_client,
                     messages_to_remove,
                     state["character_name"],
                     thread_id,
+                    character_slug,
                 )
             else:
-                _safe_index_batch(_qdrant_client, messages_to_remove, state["character_name"], thread_id)
+                _safe_index_batch(_qdrant_client, messages_to_remove, state["character_name"], thread_id, character_slug)
 
         # Generate summary from old messages
         if messages_to_remove:
-            new_summary = _summarize_messages(messages_to_remove, current_summary, state["character_name"])
+            new_summary = _summarize_messages(
+                messages_to_remove, current_summary, state["character_name"], character_slug=character_slug, thread_id=thread_id
+            )
             updates["conversation_summary"] = new_summary
 
             # Use RemoveMessage to explicitly delete old messages from state

@@ -13,6 +13,7 @@ from src.services.llm import base, get_llm
 @pytest.fixture
 def provider_http(monkeypatch, tmp_path):
     monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(logger, "LOG_LOCK_PATH", tmp_path / "locks" / "logs.lock")
 
     def install(check_request, response_body, status=200):
         def handler(request):

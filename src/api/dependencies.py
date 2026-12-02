@@ -8,6 +8,7 @@ from typing import Any, cast
 from fastapi import FastAPI, HTTPException, Request
 from langgraph.checkpoint.mongodb import MongoDBSaver
 from pymongo import MongoClient
+from qdrant_client import QdrantClient
 
 from src.api.schemas import (
     SendMessageResponse,
@@ -38,7 +39,7 @@ class ApiRuntime:
     mongo_client: MongoClient
     checkpointer: MongoDBSaver
     bg_executor: ThreadPoolExecutor
-    qdrant_client: object | None = None
+    qdrant_client: QdrantClient | None = None
 
 
 def _preview(text: str, limit: int = 96) -> str:
@@ -81,11 +82,13 @@ def _thread_response_from_state(thread_id: str, runtime: ApiRuntime) -> ThreadRe
         raise HTTPException(status_code=404, detail=f"Thread not found: {thread_id}")
 
     character_name = state.values.get("character_name", "")
-    character = get_character(character_name) if character_name else None
+    character_slug = state.values.get("character_slug", "")
+    character_id = character_slug or character_name
+    character = get_character(character_id) if character_id else None
     messages = state.values.get("messages", [])
     return ThreadResponse(
         thread_id=thread_id,
-        character_slug=character.slug if character else "",
+        character_slug=character.slug if character else character_slug,
         character_name=character.name if character else character_name,
         provider=config.llm_provider,
         model=config.active_model,

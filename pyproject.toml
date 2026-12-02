@@ -16,6 +16,7 @@ dependencies = [
     "langchain-core",
     "langgraph",
     "langgraph-checkpoint-mongodb",
+    "portalocker",
     "pydantic",
     "pymongo",
     "python-dotenv",

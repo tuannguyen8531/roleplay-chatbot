@@ -4,6 +4,7 @@ import type {
   CharacterDetail,
   CharacterSummary,
   ChatMessage,
+  CreateCharacterRequest,
   HealthResponse,
   ThreadResponse,
 } from '@/api/types'
@@ -36,6 +37,8 @@ export function useChat() {
   const loadingInit = ref(false)
   const loadingThread = ref(false)
   const creatingThread = ref(false)
+  const creatingCharacter = ref(false)
+  const deletingCharacterSlug = ref<string | null>(null)
   const sending = ref(false)
   const deletingThreadId = ref<string | null>(null)
   const error = ref<string | null>(null)
@@ -176,6 +179,51 @@ export function useChat() {
     }
   }
 
+  async function createCharacter(
+    payload: CreateCharacterRequest,
+  ): Promise<{ ok: true; character: CharacterDetail } | { ok: false; error: string }> {
+    creatingCharacter.value = true
+    try {
+      const created = await api.createCharacter(payload)
+      characterDetails[created.slug] = created
+      const summary: CharacterSummary = {
+        slug: created.slug,
+        name: created.name,
+        background: created.background,
+      }
+      characters.value = [summary, ...characters.value.filter((c) => c.slug !== created.slug)]
+      return { ok: true, character: created }
+    } catch (err) {
+      return { ok: false, error: readError(err) }
+    } finally {
+      creatingCharacter.value = false
+    }
+  }
+
+  async function deleteCharacter(
+    slug: string,
+  ): Promise<{ ok: true } | { ok: false; error: string }> {
+    deletingCharacterSlug.value = slug
+    error.value = null
+    try {
+      await api.deleteCharacter(slug)
+      characters.value = characters.value.filter((c) => c.slug !== slug)
+      delete characterDetails[slug]
+      threads.value = threads.value.filter((t) => t.character_slug !== slug)
+      if (activeThread.value?.character_slug === slug) {
+        activeThread.value = null
+        messages.value = []
+        syncUrlThread(null)
+      }
+      void refreshThreads().catch(() => {})
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: readError(err) }
+    } finally {
+      deletingCharacterSlug.value = null
+    }
+  }
+
   function showCharacters() {
     activeThread.value = null
     messages.value = []
@@ -198,11 +246,15 @@ export function useChat() {
     loadingInit,
     loadingThread,
     creatingThread,
+    creatingCharacter,
+    deletingCharacterSlug,
     sending,
     deletingThreadId,
     error,
     init,
     ensureCharacterDetail,
+    createCharacter,
+    deleteCharacter,
     selectThread,
     startThread,
     sendMessage,

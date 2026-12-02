@@ -59,9 +59,11 @@ def diary_node(state: RoleplayState) -> dict:
     llm = _get_extraction_llm()
 
     # Reload freshest facts from DB to avoid duplicates from concurrent/background runs
+    character_slug = state.get("character_slug", "") if state.get("generated_slug") else ""
     existing_facts = load_facts(
         _mongo_client,
         character_name=state["character_name"],
+        character_slug=character_slug,
     )
     existing_facts_text = ""
     if existing_facts:
@@ -84,7 +86,12 @@ def diary_node(state: RoleplayState) -> dict:
         existing_facts=existing_facts_text,
     )
 
-    response = llm.invoke([HumanMessage(content=prompt)], call_type="diary")
+    response = llm.invoke(
+        [HumanMessage(content=prompt)],
+        call_type="diary",
+        character_slug=state.get("character_slug", ""),
+        thread_id=state.get("thread_id", ""),
+    )
     content = message_content_to_text(response.content).strip()
 
     if content.upper() == "NONE" or not content:
@@ -119,6 +126,7 @@ def diary_node(state: RoleplayState) -> dict:
         _mongo_client,
         facts=new_facts,
         character_name=character_name,
+        character_slug=character_slug,
     )
 
     return {}

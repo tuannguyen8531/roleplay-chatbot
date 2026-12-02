@@ -14,7 +14,8 @@ from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
 from src.config import SECRET_FIELDS, config
-from src.paths import LOG_DIR
+from src.paths import LOG_DIR, LOG_LOCK_PATH
+from src.utils.locks import file_lock
 
 _FILES = ("request.log", "response.log", "error.log")
 _SECRET_KEYS = SECRET_FIELDS | {"authorization", "x-goog-api-key", "api_key", "key", "password", "token", "secret"}
@@ -27,6 +28,8 @@ _logger = logging.getLogger(__name__)
 class LogCall:
     call_type: str
     call_id: str = field(default_factory=lambda: uuid4().hex)
+    character_slug: str = ""
+    thread_id: str = ""
 
 
 def _prune_logs(active_directory: Path) -> None:
@@ -77,9 +80,13 @@ def _write(filename: str, entry: dict[str, Any]) -> None:
     now = datetime.now()
     directory = LOG_DIR / now.date().isoformat()
     api_keys = tuple(key for key in (config.gemini_api_key, config.openai_api_key, os.getenv("GOOGLE_API_KEY")) if key)
-    line = f"{now:%Y-%m-%d %H:%M:%S} {json.dumps(_redact(entry, api_keys), ensure_ascii=False)}\n"
+    sanitized = _redact(entry, api_keys)
+    for key in ("call_id", "character_slug", "thread_id"):
+        if key in entry:
+            sanitized[key] = entry[key]
+    line = f"{now:%Y-%m-%d %H:%M:%S} {json.dumps(sanitized, ensure_ascii=False)}\n"
     try:
-        with _lock:
+        with _lock, file_lock(LOG_LOCK_PATH):
             if _active_directory != directory or not directory.is_dir():
                 directory.mkdir(parents=True, exist_ok=True)
                 _prune_logs(directory)

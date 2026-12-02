@@ -10,6 +10,7 @@ from pymongo import MongoClient
 from src.config import config
 from src.models.character import Character
 from src.models.state import RoleplayState
+from src.utils.locks import character_activity
 
 
 def make_thread_id(character: Character) -> str:
@@ -20,6 +21,8 @@ def make_thread_id(character: Character) -> str:
 
 def thread_prefixes(character: Character) -> list[str]:
     """Return known thread id prefixes for a character."""
+    if character.generated_slug:
+        return [character.slug]
     prefixes = []
     if character.slug:
         prefixes.append(character.slug.lower())
@@ -131,6 +134,11 @@ def list_thread_documents(
 
 def delete_thread(thread_id: str, mongo_client: MongoClient, qdrant_client=None) -> dict:
     """Delete all checkpoints and vector embeddings associated with a thread_id."""
+    with character_activity():
+        return _delete_thread(thread_id, mongo_client, qdrant_client)
+
+
+def _delete_thread(thread_id: str, mongo_client: MongoClient, qdrant_client) -> dict:
     db = mongo_client[config.mongodb_db_name]
     thread_doc_del = db["threads"].delete_many({"thread_id": thread_id})
     checkpoint_del = db["checkpoints"].delete_many({"thread_id": thread_id})

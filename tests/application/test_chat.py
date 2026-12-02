@@ -8,13 +8,13 @@ from langgraph.checkpoint.memory import InMemorySaver
 
 from src.application.chat import get_graph_state, run_chat_turn
 from src.config import config
-from src.services.characters import get_character
+from src.models.character import Character
+from src.services.threads import thread_prefixes
 
 
 class ChatTests(unittest.TestCase):
     def setUp(self):
-        self.character = get_character("aria")
-        assert self.character is not None
+        self.character = Character("Aria", "A ranger", "A forest", "Hello", slug="aria")
         self.checkpointer = InMemorySaver()
         self.model = Mock()
         self.model.invoke.side_effect = lambda *args, **kwargs: AIMessage(content="Welcome back, traveler.")
@@ -45,7 +45,14 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(result["messages"][0].content, "My name is Rowan.")
         state = get_graph_state("aria-test", self.checkpointer)
         self.assertEqual(state.values["character_name"], "Aria")
+        self.assertEqual(state.values["character_slug"], "aria")
         self.assertEqual(state.values["thread_id"], "aria-test")
+
+    def test_generated_slug_owns_only_its_own_thread_prefix(self):
+        legacy = Character("Aria", "Ranger", "Forest", "Hi", slug="rangers")
+        created = Character("Aria", "Merchant", "Market", "Hello", slug="x8te47z", generated_slug=True)
+        self.assertEqual(thread_prefixes(legacy), ["rangers", "aria"])
+        self.assertEqual(thread_prefixes(created), ["x8te47z"])
 
     def test_summary_survives_history_trimming(self):
         with (

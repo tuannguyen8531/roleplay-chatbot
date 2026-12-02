@@ -11,6 +11,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import fields
+from pathlib import Path
 
 import httpx
 from langgraph.checkpoint.mongodb import MongoDBSaver
@@ -23,8 +24,8 @@ from src.application.runtime import (
     setup_background_executor,
 )
 from src.config import config, ensure_settings_file
-from src.models.character import Character
-from src.services.characters import get_character, list_characters
+from src.models.character import Character, CharacterInput
+from src.services.characters import CharacterPurgeError, create_character, delete_character, get_character, list_characters
 from src.services.threads import (
     delete_thread as delete_thread_records,
 )
@@ -36,6 +37,7 @@ from src.services.threads import (
 )
 from src.utils.enums import Provider
 from src.utils.helpers import message_content_to_text
+from src.utils.locks import character_activity
 
 # ── ANSI Colors ──────────────────────────────────────────────────────────────
 
@@ -92,6 +94,16 @@ def parse_args() -> argparse.Namespace:
         metavar="ID",
         help="Resume a specific thread id.",
     )
+    session_group.add_argument(
+        "--add-character",
+        metavar="PROFILE.json",
+        help="Create a character from a JSON profile. Use - to read from stdin.",
+    )
+    session_group.add_argument(
+        "--delete-character",
+        metavar="SLUG",
+        help="Permanently delete a character, its conversations, and related data.",
+    )
     return parser.parse_args()
 
 
@@ -122,24 +134,24 @@ def print_effective_config():
 
 def print_character_list():
     """Print available characters from the active character store."""
-    rows = [(slug, character) for slug in list_characters() if (character := get_character(slug)) is not None]
+    rows = list_characters()
 
     if not rows:
         print(f"{YELLOW}No characters found.{RESET}")
         return
 
-    slug_width = max(len("slug"), *(len(slug) for slug, _ in rows))
-    name_width = max(len("name"), *(len(character.name) for _, character in rows))
+    slug_width = max(len("slug"), *(len(character.slug) for character in rows))
+    name_width = max(len("name"), *(len(character.name) for character in rows))
 
     print(f"{BOLD}Available characters:{RESET}")
     print(f"{DIM}{'slug'.ljust(slug_width)}  {'name'.ljust(name_width)}  background{RESET}")
     print(f"{DIM}{'-' * slug_width}  {'-' * name_width}  {'-' * 48}{RESET}")
 
-    for slug, character in rows:
+    for character in rows:
         preview = character.background.replace("\n", " ")
         if len(preview) > 48:
             preview = f"{preview[:45]}..."
-        print(f"{slug.ljust(slug_width)}  {character.name.ljust(name_width)}  {preview}")
+        print(f"{character.slug.ljust(slug_width)}  {character.name.ljust(name_width)}  {preview}")
 
 
 class Spinner:
@@ -183,25 +195,30 @@ class Spinner:
 def select_character() -> Character:
     """Interactive character selection."""
     characters = list_characters()
+    if not characters:
+        raise SystemExit("No characters found. Use --add-character to create one.")
 
     print(f"{YELLOW}{BOLD}Available Characters:{RESET}")
-    for i, name in enumerate(characters, 1):
-        char = get_character(name)
-        if char:
-            preview = char.background.replace("\n", " ")
-            if len(preview) > 60:
-                preview = f"{preview[:57]}..."
-            print(f"  {CYAN}{i}.{RESET} {BOLD}{char.name}{RESET} — {DIM}{preview}{RESET}")
+    for i, char in enumerate(characters, 1):
+        preview = char.background.replace("\n", " ")
+        if len(preview) > 60:
+            preview = f"{preview[:57]}..."
+        print(f"  {CYAN}{i}.{RESET} {BOLD}{char.name}{RESET} — {DIM}{preview}{RESET}")
 
     print()
     while True:
         choice = input(f"{YELLOW}Select character (1-{len(characters)}) or name: {RESET}").strip()
 
+        if any(character.slug == choice.lower() for character in characters):
+            char = get_character(choice)
+            if char is not None:
+                return char
+
         # Try as number
         try:
             idx = int(choice) - 1
             if 0 <= idx < len(characters):
-                char = get_character(characters[idx])
+                char = get_character(characters[idx].slug)
                 if char:
                     return char
         except ValueError:
@@ -338,9 +355,11 @@ def run_chat(
             print_character_greeting(character)
             continue
 
-        # Invoke the graph with spinner
         try:
-            with Spinner(f"{character.name} is thinking"):
+            with character_activity(), Spinner(f"{character.name} is thinking"):
+                if get_character(character.slug, by_slug=True) is None:
+                    print(f"{RED}Character has been deleted: {character.slug}{RESET}")
+                    return "switch"
                 result = run_chat_turn(
                     character=character,
                     thread_id=thread_id,
@@ -421,7 +440,7 @@ def run_single_cli_session(
 ):
     """Run a non-interactive startup selection from --new/--resume/--thread."""
     if args.thread:
-        character = get_thread_character(args.thread, checkpointer)
+        character = get_thread_character(args.thread, checkpointer, mongo_client)
         if character is None:
             print(f"{RED}Cannot resolve character for thread: {args.thread}{RESET}")
             sys.exit(1)
@@ -442,6 +461,30 @@ def run_single_cli_session(
     run_chat(character, checkpointer, thread_id, bg_executor, qdrant_client, mongo_client)
 
 
+def _manage_character(args: argparse.Namespace) -> None:
+    character = None
+    if args.add_character:
+        try:
+            data = sys.stdin.read() if args.add_character == "-" else Path(args.add_character).read_text(encoding="utf-8")
+            character = CharacterInput.model_validate_json(data).to_character()
+        except (OSError, ValueError) as error:
+            raise SystemExit(str(error)) from error
+
+    mongo_client, _ = connect_mongo()
+    try:
+        if character is not None:
+            created = create_character(character)
+            print(f"Created character: {created.slug}")
+        elif delete_character(args.delete_character):
+            print(f"Deleted character: {args.delete_character}")
+        else:
+            raise SystemExit(f"Character not found: {args.delete_character}")
+    except CharacterPurgeError as error:
+        raise SystemExit(str(error)) from error
+    finally:
+        mongo_client.close()
+
+
 def main():
     """Main entry point."""
     args = parse_args()
@@ -450,6 +493,10 @@ def main():
 
     if args.config:
         print_effective_config()
+        return
+
+    if args.add_character or args.delete_character:
+        _manage_character(args)
         return
 
     if not args.list:

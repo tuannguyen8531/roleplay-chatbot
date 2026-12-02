@@ -10,6 +10,7 @@ import {
   X,
 } from '@lucide/vue'
 import ChatMessageItem from '@/components/ChatMessage.vue'
+import { CHAT_MESSAGE_LIMITS, countWords } from '@/api/format'
 import type { CharacterDetail, ChatMessage, ThreadResponse } from '@/api/types'
 
 const props = defineProps<{
@@ -35,6 +36,8 @@ const scrollContainer = ref<HTMLElement | null>(null)
 const inputEl = ref<HTMLTextAreaElement | null>(null)
 
 const greetingText = computed(() => props.thread.greeting || props.character?.greeting || '')
+const draftWords = computed(() => countWords(draft.value))
+const draftTooLong = computed(() => draftWords.value > CHAT_MESSAGE_LIMITS.words)
 
 async function scrollToBottom() {
   await nextTick()
@@ -60,7 +63,7 @@ function autoResize() {
 
 function submit() {
   const text = draft.value.trim()
-  if (!text || props.sending) return
+  if (!text || props.sending || draftTooLong.value) return
   draft.value = ''
   if (inputEl.value) inputEl.value.style.height = 'auto'
   emit('send', text)
@@ -251,28 +254,39 @@ function onKeydown(event: KeyboardEvent) {
 
     <!-- Composer -->
     <form class="shrink-0 border-t border-border bg-surface px-4 py-3 sm:px-6" @submit.prevent="submit">
-      <div class="mx-auto flex max-w-3xl items-end gap-2.5">
-        <label for="chat-input" class="sr-only">Message {{ thread.character_name }}</label>
-        <textarea
-          id="chat-input"
-          ref="inputEl"
-          v-model="draft"
-          rows="1"
-          :disabled="sending || loading"
-          :placeholder="`Write to ${thread.character_name}…`"
-          class="max-h-44 min-h-[46px] flex-1 resize-none rounded-xl border border-border bg-base px-3.5 py-3 text-sm leading-relaxed text-fg-primary placeholder:text-fg-muted focus:border-accent focus:outline-none disabled:opacity-60"
-          @input="autoResize"
-          @keydown="onKeydown"
-        />
-        <button
-          type="submit"
-          class="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="sending || loading || !draft.trim()"
-          aria-label="Send message"
+      <div class="mx-auto max-w-3xl">
+        <div class="flex items-end gap-2.5">
+          <label for="chat-input" class="sr-only">Message {{ thread.character_name }}</label>
+          <textarea
+            id="chat-input"
+            ref="inputEl"
+            v-model="draft"
+            rows="1"
+            :maxlength="CHAT_MESSAGE_LIMITS.chars"
+            :disabled="sending || loading"
+            :placeholder="`Write to ${thread.character_name}…`"
+            class="max-h-44 min-h-[46px] flex-1 resize-none rounded-xl border bg-base px-3.5 py-3 text-sm leading-relaxed text-fg-primary placeholder:text-fg-muted focus:border-accent focus:outline-none disabled:opacity-60"
+            :class="draftTooLong ? 'border-danger' : 'border-border'"
+            @input="autoResize"
+            @keydown="onKeydown"
+          />
+          <button
+            type="submit"
+            class="inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-xl bg-accent text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="sending || loading || !draft.trim() || draftTooLong"
+            aria-label="Send message"
+          >
+            <Loader2 v-if="sending" :size="18" class="animate-spin" />
+            <Send v-else :size="18" />
+          </button>
+        </div>
+        <p
+          v-if="draftWords >= Math.floor(CHAT_MESSAGE_LIMITS.words * 0.75)"
+          class="mt-1.5 text-right text-[11px]"
+          :class="draftTooLong ? 'font-medium text-danger' : 'text-fg-muted'"
         >
-          <Loader2 v-if="sending" :size="18" class="animate-spin" />
-          <Send v-else :size="18" />
-        </button>
+          {{ draftWords }} / {{ CHAT_MESSAGE_LIMITS.words }} words
+        </p>
       </div>
     </form>
   </main>

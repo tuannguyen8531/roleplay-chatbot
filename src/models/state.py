@@ -18,6 +18,8 @@ class RoleplayState(MessagesState):
 
     # Character
     character_name: str
+    character_slug: str
+    generated_slug: bool
     character_prompt: str
 
     # Memory

@@ -63,5 +63,5 @@ def generate_node(state: RoleplayState) -> dict:
     # Combine: [system_prompt, ...conversation_history]
     all_messages = [system_msg] + state["messages"]
 
-    response = llm.invoke(all_messages)
+    response = llm.invoke(all_messages, character_slug=state.get("character_slug", ""), thread_id=state.get("thread_id", ""))
     return {"messages": [response]}

@@ -182,6 +182,8 @@ def index_batch(
     messages: list,
     character_name: str,
     thread_id: str = "",
+    *,
+    character_slug: str = "",
 ):
     """
     Index a batch of conversation messages as a single Qdrant point.
@@ -233,6 +235,7 @@ def index_batch(
         payload={
             "exchanges": [{"user_message": u, "ai_response": a} for u, a in exchanges],
             "character_name": character_name.lower(),
+            "character_slug": character_slug,
             "thread_id": thread_id,
             "combined_text": combined_text,
             "indexed_at": datetime.now().isoformat(),

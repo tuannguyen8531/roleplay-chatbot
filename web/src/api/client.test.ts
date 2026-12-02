@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, api } from './client'
-import { fitTraitsInRows, formatRelativeTime, isUserRole, parseRoleplayProse } from './format'
+import { countWords, fitTraitsInRows, formatRelativeTime, isUserRole, parseRoleplayProse } from './format'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -34,6 +34,11 @@ describe('parseRoleplayProse', () => {
     expect(fitTraitsInRows([60, 70, 80], 240)).toBe(3)
     expect(fitTraitsInRows([80, 90, 100, 120, 70], 220)).toBe(3)
   })
+
+  it('counts words across whitespace and Vietnamese text', () => {
+    expect(countWords('   ')).toBe(0)
+    expect(countWords('Lâm Như Nguyệt\n  nhanh trí, dịu dàng')).toBe(7)
+  })
 })
 
 describe('api client', () => {
@@ -65,5 +70,54 @@ describe('api client', () => {
       status: 404,
       message: 'Thread not found: aria-1234',
     } satisfies Partial<ApiError>)
+  })
+
+  it('creates and deletes characters including 204 empty responses', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({
+          slug: 'abc1234',
+          name: 'An Hòa',
+          persona: 'Merchant',
+          background: 'Village',
+          greeting: 'Hello',
+          traits: ['calm'],
+          speech_style: 'default',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 204,
+      })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const created = await api.createCharacter({
+      name: 'An Hòa',
+      persona: 'Merchant',
+      background: 'Village',
+      greeting: 'Hello',
+      traits: ['calm'],
+    })
+    expect(created.slug).toBe('abc1234')
+    expect(fetchMock).toHaveBeenNthCalledWith(1, '/api/characters', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'An Hòa',
+        persona: 'Merchant',
+        background: 'Village',
+        greeting: 'Hello',
+        traits: ['calm'],
+      }),
+    })
+
+    await expect(api.deleteCharacter('abc1234')).resolves.toBeUndefined()
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/characters/abc1234', {
+      method: 'DELETE',
+      headers: {},
+    })
   })
 })

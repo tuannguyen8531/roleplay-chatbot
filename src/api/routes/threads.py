@@ -24,6 +24,7 @@ from src.services.threads import (
     delete_thread,
     list_thread_documents,
 )
+from src.utils.locks import character_activity
 
 router = APIRouter()
 
@@ -31,9 +32,10 @@ router = APIRouter()
 @router.post("/threads", response_model=ThreadResponse, status_code=201)
 def create_thread(payload: CreateThreadRequest, request: Request):
     runtime = _runtime(request)
-    character = _character_or_404(payload.character_slug)
-    doc = create_thread_document(runtime.mongo_client, character)
-    return _thread_response_from_doc(doc, greeting=character.greeting)
+    with character_activity():
+        character = _character_or_404(payload.character_slug)
+        doc = create_thread_document(runtime.mongo_client, character)
+        return _thread_response_from_doc(doc, greeting=character.greeting)
 
 
 @router.get("/threads", response_model=list[ThreadResponse])
@@ -80,19 +82,12 @@ def get_thread_messages(thread_id: str, request: Request):
 @router.post("/threads/{thread_id}/messages", response_model=SendMessageResponse)
 def send_message(thread_id: str, payload: SendMessageRequest, request: Request):
     runtime = _runtime(request)
-    character = get_thread_character(thread_id, runtime.checkpointer)
-    if character is None:
-        doc = runtime.mongo_client[config.mongodb_db_name]["threads"].find_one({"thread_id": thread_id})
-        if doc is None:
-            raise HTTPException(status_code=404, detail=f"Thread not found: {thread_id}")
-        character = _character_or_404(doc["character_slug"])
+    with character_activity():
+        character = get_thread_character(thread_id, runtime.checkpointer, runtime.mongo_client)
+        if character is None:
+            raise HTTPException(status_code=404, detail=f"Thread or active character not found: {thread_id}")
 
-    return _run_message_for_character(
-        runtime=runtime,
-        character=character,
-        thread_id=thread_id,
-        message=payload.message,
-    )
+        return _run_message_for_character(runtime=runtime, character=character, thread_id=thread_id, message=payload.message)
 
 
 @router.delete("/threads/{thread_id}", response_model=DeleteThreadResponse)

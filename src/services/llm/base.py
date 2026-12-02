@@ -27,8 +27,10 @@ class BaseProvider(ABC):
     def __init__(self, model: str):
         self.model = model
 
-    def invoke(self, messages: Sequence[BaseMessage], *, call_type: str = "generate") -> AIMessage:
-        call = LogCall(call_type)
+    def invoke(
+        self, messages: Sequence[BaseMessage], *, call_type: str = "generate", character_slug: str = "", thread_id: str = ""
+    ) -> AIMessage:
+        call = LogCall(call_type, character_slug=character_slug, thread_id=thread_id)
         try:
             turns: list[ChatTurn] = [
                 {"role": _ROLES[message.type], "content": message_content_to_text(message.content)} for message in messages
@@ -50,6 +52,8 @@ class BaseProvider(ABC):
                 type=call.call_type,
                 provider=self.provider,
                 model=self.model,
+                character_slug=call.character_slug,
+                thread_id=call.thread_id,
             )
             raise
 
@@ -57,7 +61,13 @@ class BaseProvider(ABC):
     def generate(self, messages: list[ChatTurn], call: LogCall) -> str: ...
 
     def post(self, url: str, payload: dict[str, Any], *, call: LogCall, headers: dict[str, str] | None = None) -> dict[str, Any]:
-        details = {"provider": self.provider, "model": self.model, "url": safe_url(url)}
+        details = {
+            "provider": self.provider,
+            "model": self.model,
+            "url": safe_url(url),
+            "character_slug": call.character_slug,
+            "thread_id": call.thread_id,
+        }
         log_ai_request(call, request=payload, **details)
         start = monotonic()
         response = httpx.post(url, json=payload, headers=headers, timeout=httpx.Timeout(300, connect=10))

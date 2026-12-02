@@ -48,7 +48,7 @@ const initial = computed(() => props.characterName.trim().charAt(0).toUpperCase(
       </div>
 
       <div class="space-y-3 font-serif text-[15.5px] leading-7 text-fg-primary">
-        <p v-for="(segments, pIdx) in paragraphs" :key="pIdx">
+        <p v-for="(segments, pIdx) in paragraphs" :key="pIdx" class="whitespace-pre-line">
           <template v-for="(seg, sIdx) in segments" :key="sIdx">
             <em v-if="seg.italic" class="text-fg-secondary">{{ seg.text }}</em>
             <span v-else>{{ seg.text }}</span>

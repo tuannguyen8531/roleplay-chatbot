@@ -2,6 +2,7 @@ import type {
   CharacterDetail,
   CharacterSummary,
   ChatMessage,
+  CreateCharacterRequest,
   DeleteThreadResponse,
   HealthResponse,
   SendMessageResponse,
@@ -32,14 +33,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     let detail = response.statusText || 'Request failed'
     try {
-      const body = (await response.json()) as { detail?: string }
+      const body = (await response.json()) as {
+        detail?: string | Array<{ loc?: unknown[]; msg?: string }>
+      }
       if (typeof body.detail === 'string' && body.detail.trim()) {
         detail = body.detail
+      } else if (Array.isArray(body.detail) && body.detail.length > 0) {
+        const first = body.detail[0]
+        if (first?.msg) {
+          const field = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1] ?? '') : ''
+          detail = field ? `${field}: ${first.msg}` : first.msg
+        }
       }
     } catch {
       // Fall back to HTTP status text when response is not JSON.
     }
     throw new ApiError(response.status, detail)
+  }
+
+  if (response.status === 204) {
+    return undefined as T
   }
 
   return (await response.json()) as T
@@ -56,6 +69,19 @@ export const api = {
 
   getCharacter(slug: string): Promise<CharacterDetail> {
     return request(`/characters/${encodeURIComponent(slug)}`)
+  },
+
+  createCharacter(payload: CreateCharacterRequest): Promise<CharacterDetail> {
+    return request('/characters', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    })
+  },
+
+  deleteCharacter(slug: string): Promise<void> {
+    return request(`/characters/${encodeURIComponent(slug)}`, {
+      method: 'DELETE',
+    })
   },
 
   getThreads(characterSlug?: string, limit = 50): Promise<ThreadResponse[]> {

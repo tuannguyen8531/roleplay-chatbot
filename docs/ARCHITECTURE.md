@@ -20,6 +20,7 @@ src/
 ├── config.py            Environment configuration
 ├── utils/               Shared helpers and enums
 └── paths.py             Checkout-anchored paths
+runtime/locks/           Application lock files (ignored)
 tests/                   Regression tests grouped by source responsibility
 web/                     Future Vue + TypeScript frontend
 ```

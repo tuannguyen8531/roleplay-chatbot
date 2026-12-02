@@ -15,6 +15,7 @@ from src.api.schemas import (
 from src.services.threads import (
     create_thread_document,
 )
+from src.utils.locks import character_activity
 
 router = APIRouter()
 
@@ -22,22 +23,19 @@ router = APIRouter()
 @router.post("/chat", response_model=SendMessageResponse)
 def chat(payload: ChatRequest, request: Request):
     runtime = _runtime(request)
-    character = _character_or_404(payload.character)
+    with character_activity():
+        character = _character_or_404(payload.character)
 
-    if payload.thread_id:
-        thread_id = payload.thread_id
-        _assert_thread_belongs_to_character(
+        if payload.thread_id:
+            thread_id = payload.thread_id
+            _assert_thread_belongs_to_character(runtime=runtime, thread_id=thread_id, character=character)
+        else:
+            doc = create_thread_document(runtime.mongo_client, character)
+            thread_id = doc["thread_id"]
+
+        return _run_message_for_character(
             runtime=runtime,
-            thread_id=thread_id,
             character=character,
+            thread_id=thread_id,
+            message=payload.message,
         )
-    else:
-        doc = create_thread_document(runtime.mongo_client, character)
-        thread_id = doc["thread_id"]
-
-    return _run_message_for_character(
-        runtime=runtime,
-        character=character,
-        thread_id=thread_id,
-        message=payload.message,
-    )

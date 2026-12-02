@@ -71,6 +71,49 @@ function countWrappedRows(widths: number[], containerWidth: number, gap: number)
 /**
  * Return how many trait chips fit within `maxRows` lines, reserving room for a `+N` pill when truncated.
  */
+export const PRESET_TRAITS = [
+  'brave',
+  'witty',
+  'loyal',
+  'calm',
+  'observant',
+  'mysterious',
+  'sarcastic',
+  'kind',
+  'cunning',
+  'polite',
+  'reckless',
+  'stoic',
+  'playful',
+  'protective',
+  'resourceful',
+  'curious',
+] as const
+
+export const CHARACTER_LIMITS = {
+  nameChars: 60,
+  personaWords: 120,
+  personaChars: 1000,
+  backgroundWords: 200,
+  backgroundChars: 1600,
+  greetingWords: 150,
+  greetingChars: 1200,
+  speechStyleWords: 60,
+  speechStyleChars: 400,
+  maxTraits: 12,
+  traitChars: 32,
+} as const
+
+export const CHAT_MESSAGE_LIMITS = {
+  words: 500,
+  chars: 4000,
+} as const
+
+export function countWords(text: string): number {
+  const trimmed = text.trim()
+  return trimmed ? trimmed.split(/\s+/).length : 0
+}
+
 export function fitTraitsInRows(
   widths: number[],
   containerWidth: number,

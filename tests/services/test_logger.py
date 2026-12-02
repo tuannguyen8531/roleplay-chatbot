@@ -6,6 +6,7 @@ from src.services import logger
 
 def test_daily_retention_removes_only_owned_logs(monkeypatch, tmp_path):
     monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(logger, "LOG_LOCK_PATH", tmp_path / "locks" / "logs.lock")
     monkeypatch.setattr(config, "log_retention_days", 1)
     old_day = tmp_path / "2001-01-01"
     old_day.mkdir()

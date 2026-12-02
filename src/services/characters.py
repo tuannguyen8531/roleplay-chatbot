@@ -1,134 +1,172 @@
-"""MongoDB character storage, seed loading, and runtime lookup."""
+"""MongoDB character lookup, management, and one-time seed loading."""
 
 import json
-import logging
 import re
+import secrets
+from dataclasses import replace
 from datetime import UTC, datetime
+from string import ascii_lowercase, digits
+from typing import Any
+
+from pymongo import MongoClient, ReturnDocument
+from pymongo.collection import Collection
+from pymongo.errors import DuplicateKeyError
+from qdrant_client import QdrantClient
 
 from src.models.character import Character
 from src.paths import CHARACTER_SEED_PATH
+from src.services.purge import purge_character
+from src.utils.locks import character_activity
 
-# === Character Store ===
+_CHARACTER_FIELDS = {"slug", "name", "persona", "background", "greeting", "traits", "speech_style", "generated_slug"}
+_ACTIVE = {"is_active": {"$ne": False}}
+_SEED_MARKER = {"_id": "character_seed"}
+_SLUG_ALPHABET = ascii_lowercase + digits
+_collection: Collection[dict[str, Any]] | None = None
 
 
-_CHARACTER_COLLECTION = "characters"
-_CHARACTER_FIELDS = {
-    "name",
-    "persona",
-    "background",
-    "greeting",
-    "traits",
-    "speech_style",
-    "slug",
-}
+class CharacterPurgeError(RuntimeError):
+    """The deletion did not finish and can be retried."""
 
 
 def _default_slug(name: str) -> str:
-    """Build a stable lowercase slug from a name or JSON key."""
-    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
-    return slug or name.lower()
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or name.lower()
 
 
 def _character_from_mapping(data: dict, slug: str = "") -> Character:
-    """Create a Character while ignoring Mongo metadata fields."""
-    char_data = {key: data[key] for key in _CHARACTER_FIELDS if key in data}
-    char_data["slug"] = slug or char_data.get("slug") or _default_slug(char_data["name"])
-    return Character(**char_data)
+    values = {key: data[key] for key in _CHARACTER_FIELDS if key in data}
+    values["slug"] = slug or values.get("slug") or _default_slug(values["name"])
+    return Character(**values)
 
 
-def _character_to_document(slug: str, character: Character) -> dict:
+def _character_document(character: Character) -> dict:
+    now = datetime.now(UTC)
     return {
-        "slug": slug,
+        "slug": character.slug,
         "name": character.name,
         "persona": character.persona,
         "background": character.background,
         "greeting": character.greeting,
         "traits": character.traits,
         "speech_style": character.speech_style,
+        "generated_slug": character.generated_slug,
         "is_active": True,
         "version": 1,
+        "created_at": now,
+        "updated_at": now,
     }
 
 
-def load_json_characters() -> dict[str, Character]:
-    """Load default characters from characters.json file."""
-    json_path = CHARACTER_SEED_PATH
-
-    try:
-        with open(json_path, encoding="utf-8") as f:
-            data = json.load(f)
-            return {key.lower(): _character_from_mapping(char_data, slug=key.lower()) for key, char_data in data.items()}
-    except FileNotFoundError:
-        logging.getLogger(__name__).warning("Character seed not found: %s", json_path)
-        return {}
-    except Exception as e:
-        logging.getLogger(__name__).error("Failed to load %s: %s", json_path, e)
-        return {}
+def _load_seed_documents() -> list[dict]:
+    with CHARACTER_SEED_PATH.open(encoding="utf-8") as seed_file:
+        data = json.load(seed_file)
+    return [
+        _character_document(replace(_character_from_mapping(profile, slug=slug.lower()), generated_slug=True))
+        for slug, profile in data.items()
+    ]
 
 
-def load_characters() -> dict[str, Character]:
-    """Backward-compatible loader for default JSON characters."""
-    return load_json_characters()
+def initialize_character_store(mongo_client: MongoClient, db_name: str) -> None:
+    """Resume a pending seed or initialize a new collection once."""
+    with character_activity():
+        _initialize_character_store(mongo_client, db_name)
 
 
-def _load_mongo_characters(collection) -> dict[str, Character]:
-    docs = collection.find({"is_active": {"$ne": False}}).sort("slug", 1)
-    characters: dict[str, Character] = {}
-    for doc in docs:
-        slug = doc.get("slug") or _default_slug(doc["name"])
-        characters[slug] = _character_from_mapping(doc, slug=slug)
-    return characters
-
-
-def initialize_character_store(mongo_client, db_name: str, seed_defaults: bool = True) -> int:
-    """
-    Initialize MongoDB character storage and refresh the in-memory cache.
-
-    Existing Mongo characters are preserved. JSON defaults are inserted only
-    when their slug is missing, so local edits in Mongo are not overwritten.
-    """
+def _initialize_character_store(mongo_client: MongoClient, db_name: str) -> None:
     db = mongo_client[db_name]
-    collection = db[_CHARACTER_COLLECTION]
+    collection = db["characters"]
+    metadata = db["app_metadata"]
+    marker = metadata.find_one(_SEED_MARKER)
+    if marker is None:
+        exists = "characters" in db.list_collection_names(filter={"name": "characters"})
+        pending = [] if exists else _load_seed_documents()
+        # Store the seed in Mongo before writing any characters so interrupted runs can resume there.
+        try:
+            marker = metadata.find_one_and_update(
+                _SEED_MARKER,
+                {"$setOnInsert": {"pending": pending}},
+                upsert=True,
+                return_document=ReturnDocument.AFTER,
+            )
+        except DuplicateKeyError:
+            marker = metadata.find_one(_SEED_MARKER)
+        assert marker is not None
+
     collection.create_index("slug", unique=True)
     collection.create_index([("is_active", 1), ("slug", 1)])
+    if "pending" in marker:
+        for entry in marker["pending"]:
+            fields = {name: value for name, value in entry.items() if name != "slug"}
+            collection.update_one({"slug": entry["slug"]}, {"$setOnInsert": fields}, upsert=True)
+        metadata.update_one(_SEED_MARKER, {"$unset": {"pending": ""}})
 
-    if seed_defaults:
-        now = datetime.now(UTC)
-        for slug, character in load_json_characters().items():
-            document = _character_to_document(slug, character)
-            document["created_at"] = now
-            document["updated_at"] = now
-            collection.update_one(
-                {"slug": slug},
-                {"$setOnInsert": document},
-                upsert=True,
-            )
-
-    characters = _load_mongo_characters(collection)
-    if not characters:
-        characters = load_json_characters()
-
-    global CHARACTERS
-    CHARACTERS = characters
-    return len(CHARACTERS)
+    global _collection
+    _collection = collection
 
 
-CHARACTERS: dict[str, Character] = load_json_characters()
-
-
-def get_character(name: str) -> Character | None:
-    """Get a character by slug or display name (case-insensitive)."""
+def get_character(name: str, *, by_slug: bool = False) -> Character | None:
+    """Look up an active character by slug or display name."""
+    collection = _collection
+    if collection is None:
+        return None
     normalized = name.strip().lower()
-    character = CHARACTERS.get(normalized) or CHARACTERS.get(_default_slug(normalized))
-    if character:
-        return character
+    candidates = (normalized,) if by_slug else dict.fromkeys((normalized, _default_slug(normalized)))
+    for slug in candidates:
+        doc = collection.find_one({"slug": slug})
+        if doc is not None:
+            return _character_from_mapping(doc) if doc.get("is_active") is not False else None
 
-    for character in CHARACTERS.values():
-        if character.name.lower() == normalized:
+    for character in list_characters():
+        if character.slug == normalized or (not by_slug and character.name.lower() == normalized):
             return character
     return None
 
 
-def list_characters() -> list[str]:
-    """List all available character names."""
-    return sorted(CHARACTERS.keys())
+def list_characters() -> list[Character]:
+    collection = _collection
+    if collection is None:
+        return []
+    return sorted((_character_from_mapping(doc) for doc in collection.find(_ACTIVE)), key=lambda character: character.slug)
+
+
+def _store() -> Collection[dict[str, Any]]:
+    if _collection is None:
+        raise RuntimeError("Character store has not been initialized")
+    return _collection
+
+
+def create_character(character: Character) -> Character:
+    collection = _store()
+    for _ in range(10):
+        slug = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(7))
+        created = replace(character, slug=slug, generated_slug=True)
+        try:
+            collection.insert_one(_character_document(created))
+        except DuplicateKeyError:
+            continue
+        return created
+    raise RuntimeError("Unable to allocate a unique character slug")
+
+
+def delete_character(slug: str, qdrant_client: QdrantClient | None = None) -> bool:
+    """Erase the profile and its associated data, retrying from an inactive profile if needed."""
+    collection = _store()
+    normalized = slug.strip().lower()
+    with character_activity(exclusive=True):
+        profile = collection.find_one({"slug": normalized})
+        if profile is None:
+            profile = next(
+                (doc for doc in collection.find({"slug": {"$in": [None, ""]}}) if _default_slug(doc["name"]) == normalized),
+                None,
+            )
+        if profile is None:
+            return False
+
+        identity = {"_id": profile["_id"]}
+        try:
+            collection.update_one(identity, {"$set": {"is_active": False, "updated_at": datetime.now(UTC)}})
+            purge_character(collection.database, _character_from_mapping(profile, slug=normalized), profile, qdrant_client)
+            collection.delete_one(identity)
+        except Exception as error:
+            raise CharacterPurgeError(f"Deletion of {normalized} is incomplete. Retry with the same slug.") from error
+        return True

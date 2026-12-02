@@ -6,13 +6,16 @@ from typing import cast
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from pymongo import MongoClient
 
+from src.config import config
 from src.graph.builder import build_graph
 from src.graph.nodes.diary import diary_node, should_run_diary
 from src.models.character import Character
 from src.models.state import RoleplayState
 from src.services.characters import get_character
 from src.utils.helpers import message_content_to_text
+from src.utils.locks import character_activity
 
 
 def get_graph_state(thread_id: str, checkpointer: BaseCheckpointSaver):
@@ -22,13 +25,20 @@ def get_graph_state(thread_id: str, checkpointer: BaseCheckpointSaver):
     return graph.get_state(graph_config)
 
 
-def get_thread_character(thread_id: str, checkpointer: BaseCheckpointSaver) -> Character | None:
-    """Resolve a thread's character from its checkpointed graph state."""
+def get_thread_character(
+    thread_id: str, checkpointer: BaseCheckpointSaver, mongo_client: MongoClient | None = None
+) -> Character | None:
+    """Resolve the active character for a stored thread."""
+    if mongo_client is not None:
+        doc = mongo_client[config.mongodb_db_name]["threads"].find_one({"thread_id": thread_id}, {"character_slug": 1})
+        if doc and doc.get("character_slug"):
+            return get_character(doc["character_slug"], by_slug=True)
     state = get_graph_state(thread_id, checkpointer)
-    character_name = state.values.get("character_name")
-    if not character_name:
-        return None
-    return get_character(character_name)
+    slug = state.values.get("character_slug")
+    if slug:
+        return get_character(slug, by_slug=True)
+    name = state.values.get("character_name")
+    return get_character(name) if name else None
 
 
 def message_to_dict(message) -> dict:
@@ -56,6 +66,8 @@ def run_chat_turn(
         {
             "messages": [HumanMessage(content=message)],
             "character_name": character.name,
+            "character_slug": character.slug,
+            "generated_slug": character.generated_slug,
             "character_prompt": character.build_system_prompt(),
             "thread_id": thread_id,
         },
@@ -64,7 +76,7 @@ def run_chat_turn(
         RoleplayState,
         graph.invoke(
             graph_input,
-            config=graph_config,
+            config={**graph_config, "metadata": {"character_slug": character.slug}},
         ),
     )
 
@@ -74,6 +86,9 @@ def run_chat_turn(
             {
                 "messages": list(result.get("messages", [])),
                 "character_name": result.get("character_name", ""),
+                "character_slug": result.get("character_slug", ""),
+                "generated_slug": result.get("generated_slug", False),
+                "thread_id": thread_id,
                 "long_term_facts": list(result.get("long_term_facts", [])),
                 "turn_count": result.get("turn_count", 0),
             },
@@ -86,7 +101,9 @@ def run_chat_turn(
 def _run_diary_safe(state_snapshot: RoleplayState):
     """Safely run diary extraction in a background thread."""
     try:
-        diary_node(state_snapshot)
+        with character_activity():
+            if get_character(state_snapshot.get("character_slug", ""), by_slug=True) is not None:
+                diary_node(state_snapshot)
     except Exception:
         import logging
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ChevronDown, ChevronUp, MessageSquarePlus, Play } from '@lucide/vue'
+import { ChevronDown, ChevronUp, Loader2, MessageSquarePlus, Play, Trash2 } from '@lucide/vue'
 import { fitTraitsInRows } from '@/api/format'
 import type { CharacterDetail, CharacterSummary, ThreadResponse } from '@/api/types'
 
@@ -11,12 +11,14 @@ const props = defineProps<{
   detail?: CharacterDetail
   latestThread?: ThreadResponse
   busy: boolean
+  deleting: boolean
 }>()
 
 const emit = defineEmits<{
   start: [slug: string]
   resume: [threadId: string]
   loadDetail: [slug: string]
+  requestDelete: [character: CharacterSummary]
 }>()
 
 const expanded = ref(false)
@@ -124,16 +126,30 @@ function toggleDetails() {
           </div>
         </div>
 
-        <button
-          type="button"
-          class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-elevated hover:text-fg-primary md:hidden"
-          :aria-expanded="expanded"
-          :aria-label="expanded ? `Hide details for ${character.name}` : `Show details for ${character.name}`"
-          @click="toggleDetails"
-        >
-          <ChevronUp v-if="expanded" :size="18" />
-          <ChevronDown v-else :size="18" />
-        </button>
+        <div class="flex shrink-0 items-center gap-1">
+          <Loader2 v-if="deleting" :size="16" class="mx-2 animate-spin text-fg-muted" />
+          <button
+            v-else
+            type="button"
+            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted opacity-70 transition-colors hover:bg-danger-subtle hover:text-danger group-hover:opacity-100"
+            :disabled="busy"
+            :aria-label="`Delete ${character.name}`"
+            @click="emit('requestDelete', character)"
+          >
+            <Trash2 :size="15" />
+          </button>
+
+          <button
+            type="button"
+            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-elevated hover:text-fg-primary md:hidden"
+            :aria-expanded="expanded"
+            :aria-label="expanded ? `Hide details for ${character.name}` : `Show details for ${character.name}`"
+            @click="toggleDetails"
+          >
+            <ChevronUp v-if="expanded" :size="18" />
+            <ChevronDown v-else :size="18" />
+          </button>
+        </div>
       </div>
 
       <p
@@ -186,7 +202,7 @@ function toggleDetails() {
       <button
         type="button"
         class="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3.5 py-2 text-sm font-medium text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-        :disabled="busy"
+        :disabled="busy || deleting"
         @click="emit('start', character.slug)"
       >
         <MessageSquarePlus :size="16" />
@@ -197,7 +213,7 @@ function toggleDetails() {
         v-if="latestThread"
         type="button"
         class="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-border bg-elevated px-3 py-2 text-sm font-medium text-fg-primary transition-colors hover:border-border-hover hover:bg-active disabled:cursor-not-allowed disabled:opacity-60"
-        :disabled="busy"
+        :disabled="busy || deleting"
         @click="emit('resume', latestThread.thread_id)"
       >
         <Play :size="14" />

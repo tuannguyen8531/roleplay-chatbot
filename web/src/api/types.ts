@@ -18,6 +18,15 @@ export interface CharacterDetail extends CharacterSummary {
   speech_style: string
 }
 
+export interface CreateCharacterRequest {
+  name: string
+  persona: string
+  background: string
+  greeting: string
+  traits: string[]
+  speech_style?: string
+}
+
 export interface ThreadResponse {
   thread_id: string
   character_slug: string

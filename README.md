@@ -9,7 +9,7 @@ The project currently provides a terminal CLI and a FastAPI backend. A Vue + Typ
 - Roleplay as configurable characters.
 - Persistent conversations through LangGraph MongoDB checkpoints.
 - Character definitions loaded from MongoDB at runtime.
-- `src/configs/characters.json` supplies default character profiles for seeding on startup.
+- `src/configs/characters.json` supplies default profiles when a MongoDB character collection is first initialized.
 - Long-term user facts stored in MongoDB.
 - Conversation archive and semantic recall through Qdrant.
 - Supports Ollama, Gemini, and OpenAI-compatible providers over HTTP.
@@ -124,6 +124,13 @@ List characters:
 uv run cli --list
 ```
 
+Create a character from a JSON profile or delete one by its slug:
+
+```bash
+uv run cli --add-character ./character.json
+uv run cli --delete-character SLUG
+```
+
 Start a new thread with a character:
 
 ```bash
@@ -183,6 +190,8 @@ uv run uvicorn src.api.app:app --host 127.0.0.1 --port 8000 --reload
 -p, --provider ollama|gemini|openai  Override LLM_PROVIDER from environment
 -c, --config                   Print effective config and exit
 -l, --list                     List available characters and exit
+--add-character <file>         Create a character from JSON (use - for stdin)
+--delete-character <slug>      Permanently delete a character and its stored data
 -n, --new <slug>               Start a new thread for a character
 -r, --resume <slug>            Resume latest character thread, or create one
 -t, --thread <id>              Resume a specific thread id
@@ -211,7 +220,9 @@ GET    /api/health
 GET    /api/config
 POST   /api/chat
 GET    /api/characters
+POST   /api/characters
 GET    /api/characters/{slug}
+DELETE /api/characters/{slug}
 
 POST   /api/threads
 GET    /api/threads
@@ -258,32 +269,32 @@ Provider selection is server-side only for the MVP. Set `LLM_PROVIDER` in `.env`
 
 ## Character Storage
 
-Characters are stored in MongoDB collection `characters`.
+The app reads `src/configs/characters.json` only when initializing a new
+MongoDB character collection. After that, the CLI and API read and write
+character profiles in MongoDB. Existing slugs stay valid for stored conversations.
 
-On startup, the app:
-
-1. Connects to MongoDB.
-2. Creates indexes for the `characters` collection.
-3. Seeds missing default characters from `src/configs/characters.json`.
-4. Loads active characters from MongoDB into runtime cache.
-
-Seeding from `src/configs/characters.json` preserves existing MongoDB character documents.
-
-Typical character document:
+Use the following JSON for `uv run cli --add-character` or `POST /api/characters`.
+The app assigns a unique seven-character slug using lowercase letters and digits.
 
 ```json
 {
-  "slug": "aria",
-  "name": "Aria",
-  "persona": "...",
-  "background": "...",
-  "greeting": "...",
-  "traits": ["brave", "witty"],
-  "speech_style": "...",
-  "is_active": true,
-  "version": 1
+  "name": "An Hòa",
+  "persona": "A traveling merchant who collects local stories.",
+  "background": "An Hòa grew up in a riverside market town.",
+  "greeting": "Welcome, traveler.",
+  "traits": ["curious", "patient"],
+  "speech_style": "Warm and measured."
 }
 ```
+
+The API returns `201 Created` with the character profile and generated `slug`.
+`DELETE /api/characters/{slug}` returns `204 No Content` on success and `404`
+for an unknown or previously deleted character. Deletion removes the profile,
+threads, checkpoints, facts, and Qdrant archive entries. AI logs are retained
+under the configured log retention policy.
+If a storage step fails, the API returns `503` and retains an inactive profile
+so the operation can be retried with the same slug. Legacy entries shared by
+multiple characters and lacking a reliable owner are preserved.
 
 ## Prompt Templates
 

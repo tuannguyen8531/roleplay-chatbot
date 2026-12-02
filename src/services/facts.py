@@ -17,31 +17,36 @@ def _get_collection(client: MongoClient) -> Collection:
     return db["user_facts"]
 
 
-def load_facts(client: MongoClient, character_name: str, user_id: str = "default") -> list[str]:
+def _fact_query(character_name: str, user_id: str, character_slug: str) -> dict[str, str]:
+    query = {"user_id": user_id}
+    if character_slug:
+        query["character_slug"] = character_slug
+    else:
+        query["character_name"] = character_name.lower()
+    return query
+
+
+def load_facts(client: MongoClient, character_name: str, user_id: str = "default", *, character_slug: str = "") -> list[str]:
     """
     Load long-term facts from MongoDB for a specific user + character pair.
 
     Args:
         client: MongoDB client
-        character_name: Name of the character (facts are per-character)
+        character_name: Name used by legacy records
+        character_slug: Stable slug for newly created or seeded characters
         user_id: User identifier (for multi-user support later)
 
     Returns:
         List of fact strings
     """
     collection = _get_collection(client)
-    doc = collection.find_one(
-        {
-            "user_id": user_id,
-            "character_name": character_name.lower(),
-        }
-    )
+    doc = collection.find_one(_fact_query(character_name, user_id, character_slug))
     if doc:
         return doc.get("facts", [])
     return []
 
 
-def save_facts(client: MongoClient, facts: list[str], character_name: str, user_id: str = "default"):
+def save_facts(client: MongoClient, facts: list[str], character_name: str, user_id: str = "default", *, character_slug: str = ""):
     """
     Save/update long-term facts to MongoDB.
 
@@ -56,10 +61,10 @@ def save_facts(client: MongoClient, facts: list[str], character_name: str, user_
         return []
 
     collection.update_one(
-        {"user_id": user_id, "character_name": character_name.lower()},
+        _fact_query(character_name, user_id, character_slug),
         {"$addToSet": {"facts": {"$each": stripped_facts}}},
         upsert=True,
     )
 
     # Return updated list
-    return load_facts(client, character_name, user_id)
+    return load_facts(client, character_name, user_id, character_slug=character_slug)
