@@ -1,8 +1,8 @@
 """Pydantic schemas for the API."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class HealthResponse(BaseModel):
@@ -42,6 +42,13 @@ class ThreadResponse(BaseModel):
     conversation_summary: str = ""
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+    @field_validator("created_at", "updated_at", mode="after")
+    @classmethod
+    def _ensure_utc(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
 
 
 class ChatMessage(BaseModel):

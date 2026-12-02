@@ -10,8 +10,8 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGODB_USER}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD}
     volumes:
-      - ./.database/mongo/db:/data/db
-      - ./.database/mongo/configdb:/data/configdb
+      - ./runtime/database/mongo/db:/data/db
+      - ./runtime/database/mongo/configdb:/data/configdb
     networks:
       - chatbot
 
@@ -23,7 +23,7 @@ services:
       - "${QDRANT_PORT:-6333}:6333"
       - "${QDRANT_GRPC_PORT:-6334}:6334"
     volumes:
-      - ./.database/qdrant:/qdrant/storage
+      - ./runtime/database/qdrant:/qdrant/storage
     networks:
       - chatbot
 

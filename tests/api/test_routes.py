@@ -1,6 +1,7 @@
 """Check HTTP routing without starting real database services."""
 
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -78,3 +79,21 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             self.collection.find_one.return_value = {"thread_id": "aria-empty"}
             response = await self.client.get("/api/threads/aria-empty/messages")
             self.assertEqual(response.json(), [])
+
+    async def test_naive_mongo_timestamps_serialize_as_utc(self):
+        naive_utc = datetime(2026, 12, 2, 7, 22, 0)
+        cursor = MagicMock()
+        cursor.sort.return_value.limit.return_value = [
+            {
+                "thread_id": "aria-utc1",
+                "character_slug": "aria",
+                "character_name": "Aria",
+                "created_at": naive_utc,
+                "updated_at": naive_utc,
+            }
+        ]
+        self.collection.find.return_value = cursor
+        response = await self.client.get("/api/threads")
+        self.assertEqual(response.status_code, 200)
+        thread = response.json()[0]
+        self.assertTrue(thread["updated_at"].endswith(("Z", "+00:00")))

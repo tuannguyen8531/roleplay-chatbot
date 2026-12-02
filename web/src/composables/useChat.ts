@@ -1,0 +1,213 @@
+import { computed, reactive, ref } from 'vue'
+import { ApiError, api } from '@/api/client'
+import type {
+  CharacterDetail,
+  CharacterSummary,
+  ChatMessage,
+  HealthResponse,
+  ThreadResponse,
+} from '@/api/types'
+
+function readError(err: unknown): string {
+  if (err instanceof ApiError) return err.message
+  if (err instanceof Error) return err.message
+  return 'Something went wrong. Please try again.'
+}
+
+function syncUrlThread(threadId: string | null) {
+  const url = new URL(window.location.href)
+  if (threadId) {
+    url.searchParams.set('thread', threadId)
+  } else {
+    url.searchParams.delete('thread')
+  }
+  window.history.replaceState({}, '', url)
+}
+
+export function useChat() {
+  const health = ref<HealthResponse | null>(null)
+  const characters = ref<CharacterSummary[]>([])
+  const characterDetails = reactive<Record<string, CharacterDetail>>({})
+  const threads = ref<ThreadResponse[]>([])
+
+  const activeThread = ref<ThreadResponse | null>(null)
+  const messages = ref<ChatMessage[]>([])
+
+  const loadingInit = ref(false)
+  const loadingThread = ref(false)
+  const creatingThread = ref(false)
+  const sending = ref(false)
+  const deletingThreadId = ref<string | null>(null)
+  const error = ref<string | null>(null)
+
+  const activeCharacter = computed<CharacterDetail | null>(() => {
+    if (!activeThread.value) return null
+    return characterDetails[activeThread.value.character_slug] ?? null
+  })
+
+  async function ensureCharacterDetail(slug: string): Promise<CharacterDetail | null> {
+    if (characterDetails[slug]) return characterDetails[slug]
+    try {
+      const detail = await api.getCharacter(slug)
+      characterDetails[slug] = detail
+      return detail
+    } catch {
+      return null
+    }
+  }
+
+  async function refreshThreads() {
+    threads.value = await api.getThreads()
+  }
+
+  async function init() {
+    loadingInit.value = true
+    error.value = null
+    try {
+      const [healthRes, charsRes, threadsRes] = await Promise.all([
+        api.getHealth().catch(() => null),
+        api.getCharacters(),
+        api.getThreads(),
+      ])
+      health.value = healthRes
+      characters.value = charsRes
+      threads.value = threadsRes
+      void Promise.all(charsRes.map((c) => ensureCharacterDetail(c.slug)))
+
+      const initialThreadId = new URLSearchParams(window.location.search).get('thread')
+      if (initialThreadId && threadsRes.some((t) => t.thread_id === initialThreadId)) {
+        await selectThread(initialThreadId)
+      }
+    } catch (err) {
+      error.value = readError(err)
+    } finally {
+      loadingInit.value = false
+    }
+  }
+
+  async function selectThread(threadId: string) {
+    loadingThread.value = true
+    error.value = null
+    try {
+      const [threadRes, msgsRes] = await Promise.all([
+        api.getThread(threadId),
+        api.getMessages(threadId),
+      ])
+      activeThread.value = threadRes
+      messages.value = msgsRes
+      syncUrlThread(threadId)
+      void ensureCharacterDetail(threadRes.character_slug)
+    } catch (err) {
+      error.value = readError(err)
+    } finally {
+      loadingThread.value = false
+    }
+  }
+
+  async function startThread(characterSlug: string) {
+    creatingThread.value = true
+    error.value = null
+    try {
+      const created = await api.createThread(characterSlug)
+      activeThread.value = created
+      messages.value = []
+      threads.value = [created, ...threads.value.filter((t) => t.thread_id !== created.thread_id)]
+      syncUrlThread(created.thread_id)
+      void ensureCharacterDetail(characterSlug)
+    } catch (err) {
+      error.value = readError(err)
+    } finally {
+      creatingThread.value = false
+    }
+  }
+
+  async function sendMessage(text: string): Promise<boolean> {
+    const trimmed = text.trim()
+    if (!trimmed || !activeThread.value || sending.value) return false
+
+    const threadId = activeThread.value.thread_id
+    sending.value = true
+    error.value = null
+
+    const optimistic: ChatMessage = { role: 'human', content: trimmed }
+    messages.value = [...messages.value, optimistic]
+
+    try {
+      const res = await api.sendMessage(threadId, trimmed)
+      messages.value = [...messages.value, { role: 'assistant', content: res.response }]
+
+      const now = new Date().toISOString()
+      if (activeThread.value?.thread_id === threadId) {
+        activeThread.value = {
+          ...activeThread.value,
+          turn_count: res.turn_count,
+          message_count: messages.value.length,
+          updated_at: now,
+        }
+      }
+
+      // Refresh thread metadata in background so sidebar ordering & summary stay current.
+      void refreshThreads().catch(() => {})
+      return true
+    } catch (err) {
+      messages.value = messages.value.slice(0, -1)
+      error.value = readError(err)
+      return false
+    } finally {
+      sending.value = false
+    }
+  }
+
+  async function deleteThread(threadId: string) {
+    deletingThreadId.value = threadId
+    error.value = null
+    try {
+      await api.deleteThread(threadId)
+      threads.value = threads.value.filter((t) => t.thread_id !== threadId)
+      if (activeThread.value?.thread_id === threadId) {
+        activeThread.value = null
+        messages.value = []
+        syncUrlThread(null)
+      }
+    } catch (err) {
+      error.value = readError(err)
+    } finally {
+      deletingThreadId.value = null
+    }
+  }
+
+  function showCharacters() {
+    activeThread.value = null
+    messages.value = []
+    error.value = null
+    syncUrlThread(null)
+  }
+
+  function clearError() {
+    error.value = null
+  }
+
+  return {
+    health,
+    characters,
+    characterDetails,
+    threads,
+    activeThread,
+    activeCharacter,
+    messages,
+    loadingInit,
+    loadingThread,
+    creatingThread,
+    sending,
+    deletingThreadId,
+    error,
+    init,
+    ensureCharacterDetail,
+    selectThread,
+    startThread,
+    sendMessage,
+    deleteThread,
+    showCharacters,
+    clearError,
+  }
+}

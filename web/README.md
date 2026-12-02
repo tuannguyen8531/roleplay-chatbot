@@ -1,26 +1,38 @@
 # Web frontend
 
-Reserved for the Vue 3 + TypeScript + Vite frontend, following `novel-ai-trans`.
-There is no frontend application or Node dependency installation in this phase.
+Vue 3 + TypeScript + Vite + Tailwind CSS v4 frontend for the Roleplay Chatbot API.
 
-When frontend implementation begins, organize it as:
+## Development
 
-```text
-web/
-├── src/
-│   ├── api/          HTTP client and backend contract types
-│   ├── components/   Character cards, conversation list, and chat messages
-│   ├── composables/  Async state and conversation actions
-│   ├── views/        Character selection and chat screens
-│   └── assets/       Styles and visual assets
-├── package.json
-└── vite.config.ts
+Install dependencies:
+
+```bash
+npm --prefix web install
 ```
 
-Use `/api` as the backend base path. During development, proxy `/api` from Vite
-(port 5173) to FastAPI (port 8000). Keep LLM credentials on the backend. Frontend
-build output will belong in `web/dist/`, which Git already ignores.
+Start the FastAPI backend (in one terminal) and Vite dev server (in another):
 
-Initial workflows: browse characters, create/list/resume/delete conversations,
-send messages, and display loading/error states. Authentication, user-specific
-memory, complete message history, and production deployment remain future work.
+```bash
+uv run serve
+npm --prefix web run dev
+```
+
+Open `http://localhost:5173`. Vite proxies `/api` to `http://127.0.0.1:8000`.
+
+## Validation & Build
+
+```bash
+npm --prefix web run test
+npm --prefix web run build
+```
+
+## Structure
+
+```text
+web/src/
+├── api/          Typed /api fetch client, response models, prose formatter, and tests
+├── assets/       Tailwind v4 @theme design tokens (dark/light)
+├── components/   CharacterCard, ThreadSidebar, ChatMessage
+├── composables/  useChat state and conversation actions
+└── views/        CharacterSelectView and ChatView
+```
