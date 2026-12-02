@@ -8,11 +8,11 @@ and extract important facts about the user for cross-session memory.
 from langchain_core.messages import HumanMessage
 
 from src.config import config
-from src.messages import message_content_to_text
 from src.models.state import RoleplayState
+from src.prompts import load_prompt
 from src.services.facts import load_facts, save_facts
 from src.services.llm import get_llm
-from src.services.logger import log_ai_request, log_ai_response
+from src.utils.helpers import message_content_to_text
 
 # Module-level mongo_client — set by main.py at startup
 _mongo_client = None
@@ -25,12 +25,8 @@ def set_mongo_client(client):
 
 
 def _get_extraction_llm():
-    """Get a low-temperature LLM for fact extraction.
-    Uses utility_model if configured for faster processing."""
-    return get_llm(
-        model_name=config.utility_model,
-        temperature=0.2,  # Very low for factual extraction
-    )
+    """Get the utility model for fact extraction."""
+    return get_llm(model_name=config.utility_model)
 
 
 def should_run_diary(state: RoleplayState) -> str:
@@ -82,47 +78,16 @@ def diary_node(state: RoleplayState) -> dict:
         conversation_text += f"{role}: {message_content_to_text(msg.content)}\n"
 
     # Extract facts with improved prompt + few-shot examples
-    prompt = (
-        "Extract NEW important facts from this roleplay conversation. "
-        f"""Focus on the User (the human player), not {character_name}.
-
-Conversation:
-{conversation_text}
-{existing_facts_text}
-Good facts (specific, actionable):
-- User's character name is "Zen von Pendragon"
-- User chose to enter the cave instead of the forest
-- User prefers diplomatic solutions over combat
-- User revealed they are searching for a lost artifact
-
-Bad facts (vague, negative, or obvious — do NOT write these):
-- "User did not reveal anything" (negative/empty)
-- "User is chatting with {character_name}" (obvious)
-- "User responded to a question" (trivial)
-
-Rules:
-- Only write CONCRETE, SPECIFIC facts
-- Each fact = one short sentence
-- Skip if nothing meaningful happened
-- Maximum 5 facts
-- If no new facts, respond with exactly "NONE"
-
-Respond with only the facts, one per line, no numbering or bullets."""
+    prompt = load_prompt("diary").format(
+        character_name=character_name,
+        conversation=conversation_text,
+        existing_facts=existing_facts_text,
     )
 
-    call_id = log_ai_request(
-        "diary",
-        character=character_name,
-        messages_analyzed=len(recent),
-        existing_facts=existing_facts,
-        prompt=prompt,
-    )
-
-    response = llm.invoke([HumanMessage(content=prompt)])
+    response = llm.invoke([HumanMessage(content=prompt)], call_type="diary")
     content = message_content_to_text(response.content).strip()
 
     if content.upper() == "NONE" or not content:
-        log_ai_response("diary", call_id=call_id, facts=[], raw_response=content)
         return {}
 
     # Parse facts — filter out NONE lines, empty lines, and negative/vague facts
@@ -147,15 +112,7 @@ Respond with only the facts, one per line, no numbering or bullets."""
         new_facts.append(fact)
 
     if not new_facts:
-        log_ai_response("diary", call_id=call_id, facts=[], raw_response=content)
         return {}
-
-    log_ai_response(
-        "diary",
-        call_id=call_id,
-        facts=new_facts,
-        raw_response=content,
-    )
 
     # Save to MongoDB
     save_facts(

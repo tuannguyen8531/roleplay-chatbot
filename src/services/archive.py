@@ -26,7 +26,7 @@ from qdrant_client.http.models import (
 )
 
 from src.config import config
-from src.messages import message_content_to_text
+from src.utils.helpers import message_content_to_text
 
 logger = logging.getLogger("archive")
 

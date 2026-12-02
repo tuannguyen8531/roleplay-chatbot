@@ -23,7 +23,6 @@ class CharacterDetail(CharacterSummary):
     greeting: str
     traits: list[str]
     speech_style: str
-    temperature: float
 
 
 class CreateThreadRequest(BaseModel):

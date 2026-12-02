@@ -22,8 +22,7 @@ from src.application.runtime import (
     connect_qdrant,
     setup_background_executor,
 )
-from src.config import config
-from src.messages import message_content_to_text
+from src.config import config, ensure_settings_file
 from src.models.character import Character
 from src.services.characters import get_character, list_characters
 from src.services.threads import (
@@ -35,6 +34,8 @@ from src.services.threads import (
     make_thread_id,
     touch_thread_document,
 )
+from src.utils.enums import Provider
+from src.utils.helpers import message_content_to_text
 
 # ── ANSI Colors ──────────────────────────────────────────────────────────────
 
@@ -51,12 +52,12 @@ RED = "\033[31m"
 def parse_args() -> argparse.Namespace:
     """Parse CLI flags for startup workflow overrides."""
     parser = argparse.ArgumentParser(
-        description="Local AI-powered roleplay chatbot using Ollama/Gemini + LangGraph.",
+        description="AI-powered roleplay chatbot using Ollama, Gemini, or an OpenAI-compatible API.",
     )
     parser.add_argument(
         "-p",
         "--provider",
-        choices=["ollama", "gemini"],
+        choices=list(Provider),
         help="Override LLM_PROVIDER from environment.",
     )
     parser.add_argument(
@@ -363,14 +364,19 @@ def run_chat(
 
 def validate_llm_provider():
     """Validate configured LLM provider dependencies."""
-    # Check if Gemini is configured
-    if config.llm_provider.lower() == "gemini":
+    provider = config.llm_provider.strip().lower()
+    if provider == Provider.GEMINI:
         print(f"{DIM}Using Gemini provider with model {config.gemini_model}...{RESET}")
         api_key = config.gemini_api_key or os.getenv("GOOGLE_API_KEY")
         if not api_key:
             print(f"{RED}✗ Gemini API key is missing. Set GEMINI_API_KEY in .env or GOOGLE_API_KEY in environment.{RESET}")
             sys.exit(1)
         print(f"{GREEN}✓ Gemini configuration checked (API key present).{RESET}")
+    elif provider == Provider.OPENAI:
+        if not config.openai_base_url.strip() or not config.openai_model.strip():
+            print(f"{RED}✗ Set OPENAI_BASE_URL and OPENAI_MODEL to use an OpenAI-compatible provider.{RESET}")
+            sys.exit(1)
+        print(f"{DIM}Using OpenAI-compatible provider with model {config.openai_model}...{RESET}")
 
     # Check if Ollama is reachable
     print(f"{DIM}Connecting to Ollama at {config.ollama_base_url}...{RESET}")
@@ -383,10 +389,10 @@ def validate_llm_provider():
             ollama_ok = True
         else:
             print(f"{YELLOW}⚠ Ollama connected but no models found. Run: ollama pull {config.ollama_model}{RESET}")
-            if config.llm_provider.lower() == "ollama":
+            if provider == Provider.OLLAMA:
                 sys.exit(1)
 
-        if ollama_ok and config.llm_provider.lower() == "ollama" and not any(config.ollama_model in m for m in models):
+        if ollama_ok and provider == Provider.OLLAMA and not any(config.ollama_model in m for m in models):
             print(f"{YELLOW}⚠ Model '{config.ollama_model}' not found. Run: ollama pull {config.ollama_model}{RESET}")
             sys.exit(1)
 
@@ -398,7 +404,7 @@ def validate_llm_provider():
             )
             print(f"  {DIM}Conversation archive will be disabled until the model is available.{RESET}")
     except (httpx.ConnectError, httpx.TimeoutException, Exception) as e:
-        if config.llm_provider.lower() == "ollama":
+        if provider == Provider.OLLAMA:
             print(f"{RED}✗ Cannot connect to Ollama ({e}). Make sure it's running:{RESET}")
             print(f"  {DIM}ollama serve{RESET}")
             sys.exit(1)
@@ -439,6 +445,7 @@ def run_single_cli_session(
 def main():
     """Main entry point."""
     args = parse_args()
+    ensure_settings_file(config)
     apply_cli_overrides(args)
 
     if args.config:

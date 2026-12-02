@@ -1,19 +1,16 @@
 """
-Generate Response Node — Calls Ollama LLM to generate the character's response.
+Generate Response Node — Calls the configured LLM to generate the character's response.
 
 This is the core node that:
 1. Builds the full prompt (system + summary + facts + conversation history)
-2. Calls Ollama via langchain-ollama
+2. Calls the configured chat provider
 3. Returns the AI response to be appended to messages
 """
 
 from langchain_core.messages import SystemMessage
 
-from src.messages import message_content_to_text
 from src.models.state import RoleplayState
-from src.services.characters import get_character
 from src.services.llm import get_llm
-from src.services.logger import log_ai_request, log_ai_response
 
 
 def _build_system_prompt(state: RoleplayState) -> str:
@@ -46,7 +43,7 @@ def _build_system_prompt(state: RoleplayState) -> str:
 
 def generate_node(state: RoleplayState) -> dict:
     """
-    Generate a response from the character using Ollama.
+    Generate a response from the character using the configured provider.
 
     Reads:
     - state["character_prompt"] → base system message
@@ -57,11 +54,7 @@ def generate_node(state: RoleplayState) -> dict:
     Writes:
     - Appends AI response to messages
     """
-    # Look up character to get specific temperature
-    character = get_character(state["character_name"])
-    temp = character.temperature if character else None
-
-    llm = get_llm(temperature=temp)
+    llm = get_llm()
 
     # Build enriched system prompt (character + summary + facts)
     system_prompt = _build_system_prompt(state)
@@ -70,24 +63,5 @@ def generate_node(state: RoleplayState) -> dict:
     # Combine: [system_prompt, ...conversation_history]
     all_messages = [system_msg] + state["messages"]
 
-    # Log the input
-    call_id = log_ai_request(
-        "generate",
-        character=state["character_name"],
-        system_prompt=system_prompt,
-        messages_count=len(state["messages"]),
-        messages=[{"role": m.type, "content": message_content_to_text(m.content)} for m in state["messages"]],
-    )
-
-    # Call Ollama
     response = llm.invoke(all_messages)
-
-    # Log the response
-    log_ai_response(
-        "generate",
-        call_id=call_id,
-        character=state["character_name"],
-        response=message_content_to_text(response.content),
-    )
-
     return {"messages": [response]}

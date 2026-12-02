@@ -15,12 +15,13 @@ class StorageTests(unittest.TestCase):
         try:
             os.chdir("/tmp")
             defaults = characters.load_json_characters()
+            prompt = defaults["aria"].build_system_prompt()
         finally:
             os.chdir(previous)
         self.assertEqual(set(defaults), {"aria", "kai", "elizabeth"})
-        self.assertEqual(CHARACTER_SEED_PATH, PROJECT_ROOT / "configs/characters.json")
+        self.assertEqual(CHARACTER_SEED_PATH, PROJECT_ROOT / "src/configs/characters.json")
         self.assertEqual(LOG_DIR, PROJECT_ROOT / "runtime/logs")
-        self.assertIn("Aria", defaults["aria"].build_system_prompt())
+        self.assertIn("You are roleplaying as Aria.", prompt)
 
     def test_seeding_does_not_overwrite_existing_characters(self):
         mongo = MagicMock()

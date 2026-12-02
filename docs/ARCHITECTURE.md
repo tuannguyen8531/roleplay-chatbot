@@ -14,14 +14,12 @@ src/
 │   ├── chat.py          Shared graph invocation and diary scheduling
 │   └── runtime.py       Dependency initialization and background workers
 ├── services/            MongoDB/Qdrant persistence, LLM providers, and logs
+│   └── llm/             Provider factory and direct HTTP chat adapters
 ├── models/              Character definitions and LangGraph state
 ├── graph/               Context preparation, generation, and diary extraction
 ├── config.py            Environment configuration
-├── messages.py          Model response normalization
+├── utils/               Shared helpers and enums
 └── paths.py             Checkout-anchored paths
-configs/characters.json  Default character seed data
-runtime/logs/            Generated LLM logs (ignored)
-.database/               MongoDB and Qdrant bind mounts (ignored)
 tests/                   Regression tests grouped by source responsibility
 web/                     Future Vue + TypeScript frontend
 ```
@@ -44,7 +42,7 @@ in `.python-version`, `pyproject.toml`, and `uv.lock` before this reorganization
 
 - Imports under `app.*` now use their owners under `src.*`; internal Python
   imports are not kept as compatibility shims.
-- Character defaults moved from `characters.json` to `configs/characters.json`.
+- Character defaults now live in `src/configs/characters.json`.
   Existing MongoDB character documents are still preserved during seeding.
 - New LLM logs go to `runtime/logs/`; old `logs/` files are left untouched.
 - `uv run cli`, `uv run api`, and `python main.py` retain their existing roles.

@@ -2,6 +2,8 @@
 
 import unittest
 from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -36,6 +38,34 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("/api/threads/{thread_id}/messages", schema["paths"])
         self.assertNotIn("/chat", schema["paths"])
         self.assertEqual((await self.client.get("/api/missing")).status_code, 404)
+
+    async def test_built_web_is_served_alongside_api(self):
+        with TemporaryDirectory() as directory:
+            dist = Path(directory)
+            (dist / "index.html").write_text('<script src="/assets/app.js"></script>', encoding="utf-8")
+            (dist / "assets").mkdir()
+            (dist / "assets" / "app.js").write_text("console.log('Ready')", encoding="utf-8")
+            transport = httpx.ASGITransport(app=create_app(web_dist=dist))
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                page = await client.get("/?thread=aria-example")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("text/html", page.headers["content-type"])
+                self.assertIn("/assets/app.js", page.text)
+                self.assertEqual((await client.head("/")).status_code, 200)
+                self.assertEqual((await client.get("/assets/app.js")).text, "console.log('Ready')")
+                self.assertEqual((await client.get("/assets/missing.js")).status_code, 404)
+                self.assertEqual((await client.get("/api/characters")).status_code, 200)
+                self.assertEqual((await client.get("/api/missing")).status_code, 404)
+                self.assertEqual((await client.get("/docs")).status_code, 200)
+
+    async def test_missing_web_build_reports_command_and_keeps_api_available(self):
+        with TemporaryDirectory() as directory:
+            transport = httpx.ASGITransport(app=create_app(web_dist=Path(directory) / "dist"))
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.get("/")
+                self.assertEqual(response.status_code, 503)
+                self.assertIn("uv run build", response.text)
+                self.assertEqual((await client.get("/api/characters")).status_code, 200)
 
     async def test_runtime_health_and_uninitialized_runtime(self):
         response = await self.client.get("/api/health")

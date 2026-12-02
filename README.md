@@ -1,6 +1,6 @@
 # Roleplay Chatbot
 
-Local AI roleplay chatbot built with LangGraph, MongoDB, Qdrant, and either Ollama or Gemini.
+Local AI roleplay chatbot built with LangGraph, MongoDB, and Qdrant.
 
 The project currently provides a terminal CLI and a FastAPI backend. A Vue + TypeScript web frontend is planned under `web/`. It persists conversation state in MongoDB, keeps long-term facts per character, and uses Qdrant plus local embeddings for recall/archive search.
 
@@ -9,12 +9,12 @@ The project currently provides a terminal CLI and a FastAPI backend. A Vue + Typ
 - Roleplay as configurable characters.
 - Persistent conversations through LangGraph MongoDB checkpoints.
 - Character definitions loaded from MongoDB at runtime.
-- `configs/characters.json` is used as seed/default data for first startup.
+- `src/configs/characters.json` supplies default character profiles for seeding on startup.
 - Long-term user facts stored in MongoDB.
 - Conversation archive and semantic recall through Qdrant.
-- Supports Ollama and Gemini providers.
+- Supports Ollama, Gemini, and OpenAI-compatible providers over HTTP.
 - FastAPI MVP for character/thread/message workflows.
-- Separate request/response logs with matching `call_id` values.
+- Daily provider request, response, and error logs with matching `call_id` values.
 
 ## Requirements
 
@@ -36,6 +36,7 @@ Create a `.env` file:
 
 ```env
 LLM_PROVIDER=ollama
+LOG_RETENTION_DAYS=30
 
 API_HOST=127.0.0.1
 API_PORT=8000
@@ -43,13 +44,17 @@ API_PORT=8000
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=llama3.2:3b
 OLLAMA_UTILITY_MODEL=
-OLLAMA_TEMPERATURE=0.8
 OLLAMA_NUM_CTX=8192
 OLLAMA_EMBED_MODEL=nomic-embed-text
 
 GEMINI_API_KEY=
-GEMINI_MODEL=gemini-1.5-flash
-GEMINI_UTILITY_MODEL=gemini-1.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_UTILITY_MODEL=
+
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_API_KEY=
+OPENAI_MODEL=
+OPENAI_UTILITY_MODEL=
 
 MONGODB_USER=chatbot
 MONGODB_PASSWORD=chatbot
@@ -80,6 +85,30 @@ ollama serve
 ollama pull llama3.2:3b
 ollama pull nomic-embed-text
 ```
+
+Set `LLM_PROVIDER=gemini` to use the Gemini Developer API with `GEMINI_API_KEY`
+and a supported `GEMINI_MODEL`. Set `GEMINI_UTILITY_MODEL` for summarization and
+fact extraction, or leave it empty to use the main model.
+
+Set `LLM_PROVIDER=openai` to use an OpenAI-compatible API. Set `OPENAI_BASE_URL`
+to the provider's API root (for example `https://api.openai.com/v1`) or full
+`/chat/completions` URL, and set `OPENAI_MODEL` to the server's model ID.
+Supply `OPENAI_API_KEY` when the server requires bearer authentication.
+`OPENAI_UTILITY_MODEL` is optional and defaults to the main model.
+
+## Runtime Settings and Logs
+
+The CLI and API create `runtime/settings.json` on first startup using `.env`,
+environment variables, and application defaults. Edit the JSON file and restart
+the backend to change project settings such as models, conversation memory, or
+log retention. Hosts, ports, provider base URLs, database connection settings,
+and credentials come from `.env` or the process environment.
+
+Provider HTTP traffic is recorded in `runtime/logs/YYYY-MM-DD/request.log` and
+`response.log`. `error.log` records failures and stack traces. Entries include a
+`call_id` to correlate a provider request, response, and failure. The logs include
+conversation content. The app keeps the latest 30 daily log folders by default.
+Use `log_retention_days` in `runtime/settings.json` to change that limit.
 
 ## Run
 
@@ -125,11 +154,16 @@ Print the effective config:
 uv run cli --config
 ```
 
-Start the API server:
+Build the web frontend and start the server from the project root:
 
 ```bash
+npm --prefix web install
+uv run build
 uv run serve
 ```
+
+Open the web interface at `http://localhost:8000`. The server serves the built
+frontend and the `/api` endpoints on the same origin.
 
 Open API docs:
 
@@ -146,7 +180,7 @@ uv run uvicorn src.api.app:app --host 127.0.0.1 --port 8000 --reload
 ## CLI Flags
 
 ```text
--p, --provider ollama|gemini   Override LLM_PROVIDER from environment
+-p, --provider ollama|gemini|openai  Override LLM_PROVIDER from environment
 -c, --config                   Print effective config and exit
 -l, --list                     List available characters and exit
 -n, --new <slug>               Start a new thread for a character
@@ -230,10 +264,10 @@ On startup, the app:
 
 1. Connects to MongoDB.
 2. Creates indexes for the `characters` collection.
-3. Seeds missing default characters from `configs/characters.json`.
+3. Seeds missing default characters from `src/configs/characters.json`.
 4. Loads active characters from MongoDB into runtime cache.
 
-Existing MongoDB character documents are not overwritten by `configs/characters.json`.
+Seeding from `src/configs/characters.json` preserves existing MongoDB character documents.
 
 Typical character document:
 
@@ -246,11 +280,17 @@ Typical character document:
   "greeting": "...",
   "traits": ["brave", "witty"],
   "speech_style": "...",
-  "temperature": 0.85,
   "is_active": true,
   "version": 1
 }
 ```
+
+## Prompt Templates
+
+`src/prompts/` contains Markdown templates for roleplay responses, conversation
+summaries, and fact extraction. The graph nodes add short memory-context sections
+as needed. Python fills the `{...}` placeholders at runtime with character profile
+or conversation data. Restart the backend after changing a template to reload it.
 
 ## Project Structure
 
@@ -262,7 +302,8 @@ src/services/        Database storage, LLM providers, and logging
 src/models/          Character definitions and graph state
 src/graph/           Context, response generation, and diary nodes
 src/paths.py         Shared configuration and runtime paths
-configs/             Default character seed data
+src/configs/         Default character seed data
+src/prompts/         Shared Markdown prompt templates
 runtime/             Generated logs (ignored by Git)
 tests/               Backend regression tests
 web/                 Planned Vue + TypeScript frontend
@@ -284,7 +325,8 @@ uv run test
 The validation command follows `novel-ai-trans`: Ruff lint, Ruff formatting,
 Pyright, then pytest. `--fix` applies safe lint fixes and formatting. Each stage
 prints a PASS/FAIL summary, and any failed stage makes the command exit nonzero.
-Frontend validation will be added when the web application is implemented.
+Build the web frontend with `uv run build` after `npm --prefix web install`.
+The production assets are written to `web/dist/`.
 
 Skip individual stages with `--no-lint`, `--no-format`, `--no-pyright`, or
 `--no-pytest`. Forward pytest arguments after `--`, for example:
@@ -302,5 +344,5 @@ MongoDB, Qdrant, or an LLM server.
 
 - MongoDB is required for normal CLI startup.
 - Qdrant is optional at runtime; if unavailable, conversation archive recall is disabled.
-- For Gemini provider, local Ollama embedding/archive features may be unavailable unless Ollama is also running.
+- With Gemini or an OpenAI-compatible provider, local conversation recall still uses Ollama embeddings.
 - API endpoints currently cover the MVP only: health, config, character reads, thread metadata, messages, and thread delete.

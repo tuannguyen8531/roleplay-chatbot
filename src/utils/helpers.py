@@ -1,4 +1,4 @@
-"""Helpers for working with LangChain message content."""
+"""Helpers for normalizing message content."""
 
 from typing import Any
 

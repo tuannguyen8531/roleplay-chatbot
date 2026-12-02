@@ -1,82 +1,112 @@
-"""
-AI Call Logger — Logs every LLM invocation to files for debugging.
-
-Each line format:
-    2026-04-29 15:12:30 {"direction": "request", "type": "generate", "call_id": "...", ...}
-"""
+"""Daily provider request, response, and error logs."""
 
 import json
-import uuid
-from datetime import datetime
+import logging
+import os
+import traceback
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
+from threading import Lock
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
+from src.config import SECRET_FIELDS, config
 from src.paths import LOG_DIR
 
-# Log file paths (project root / logs / *.log)
-_LOG_DIR = LOG_DIR
-_REQUEST_LOG = _LOG_DIR / "request.log"
-_RESPONSE_LOG = _LOG_DIR / "response.log"
+_FILES = ("request.log", "response.log", "error.log")
+_SECRET_KEYS = SECRET_FIELDS | {"authorization", "x-goog-api-key", "api_key", "key", "password", "token", "secret"}
+_lock = Lock()
+_active_directory: Path | None = None
+_logger = logging.getLogger(__name__)
 
 
-def _ensure_log_dir():
-    """Create logs directory if it doesn't exist."""
-    _LOG_DIR.mkdir(parents=True, exist_ok=True)
+@dataclass(frozen=True)
+class LogCall:
+    call_type: str
+    call_id: str = field(default_factory=lambda: uuid4().hex)
 
 
-def new_call_id() -> str:
-    """Create a correlation id for one request/response pair."""
-    return uuid.uuid4().hex
+def _prune_logs(active_directory: Path) -> None:
+    days = []
+    for directory in LOG_DIR.iterdir():
+        if directory == active_directory or directory.is_symlink() or not directory.is_dir():
+            continue
+        try:
+            log_date = date.fromisoformat(directory.name)
+        except ValueError:
+            continue
+        if log_date.isoformat() == directory.name:
+            days.append(directory)
+
+    for directory in sorted(days, reverse=True)[config.log_retention_days - 1 :]:
+        for filename in _FILES:
+            try:
+                (directory / filename).unlink(missing_ok=True)
+            except OSError:
+                continue
+        try:
+            directory.rmdir()
+        except OSError:
+            continue
 
 
-def _write_ai_log(log_file: Path, direction: str, call_type: str, call_id: str, **kwargs):
-    _ensure_log_dir()
-
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    log_entry = {
-        "direction": direction,
-        "type": call_type,
-        "call_id": call_id,
-        **kwargs,
-    }
-    line = f"{timestamp} {json.dumps(log_entry, ensure_ascii=False)}\n"
-
-    with open(log_file, "a", encoding="utf-8") as f:
-        f.write(line)
+def _redact(value: Any, api_keys: tuple[str, ...]) -> Any:
+    if isinstance(value, Mapping):
+        return {
+            key: "***REDACTED***" if str(key).lower() in _SECRET_KEYS else _redact(item, api_keys) for key, item in value.items()
+        }
+    if isinstance(value, (list, tuple)):
+        return [_redact(item, api_keys) for item in value]
+    if isinstance(value, str):
+        for key in api_keys:
+            value = value.replace(key, "***REDACTED***")
+    return value
 
 
-def log_ai_request(call_type: str, call_id: str | None = None, **kwargs) -> str:
-    """
-    Log an AI request to runtime/logs/request.log and return its correlation id.
-
-    Args:
-        call_type: Type of call (e.g. "generate", "summarize", "diary")
-        call_id: Optional existing id for the request/response pair
-        **kwargs: Additional request data to log (prompt, messages, etc.)
-    """
-    call_id = call_id or new_call_id()
-    _write_ai_log(_REQUEST_LOG, "request", call_type, call_id, **kwargs)
-    return call_id
+def safe_url(url: str) -> str:
+    """Remove URL credentials, query parameters, and fragments from logs."""
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path, "", ""))
 
 
-def log_ai_response(call_type: str, call_id: str, **kwargs):
-    """
-    Log an AI response to runtime/logs/response.log.
+def _write(filename: str, entry: dict[str, Any]) -> None:
+    global _active_directory
+    now = datetime.now()
+    directory = LOG_DIR / now.date().isoformat()
+    api_keys = tuple(key for key in (config.gemini_api_key, config.openai_api_key, os.getenv("GOOGLE_API_KEY")) if key)
+    line = f"{now:%Y-%m-%d %H:%M:%S} {json.dumps(_redact(entry, api_keys), ensure_ascii=False)}\n"
+    try:
+        with _lock:
+            if _active_directory != directory or not directory.is_dir():
+                directory.mkdir(parents=True, exist_ok=True)
+                _prune_logs(directory)
+                _active_directory = directory
+            with (directory / filename).open("a", encoding="utf-8") as log_file:
+                log_file.write(line)
+    except OSError:
+        _logger.warning("Unable to write %s", directory / filename, exc_info=True)
 
-    Args:
-        call_type: Type of call (e.g. "generate", "summarize", "diary")
-        call_id: Correlation id returned by log_ai_request
-        **kwargs: Additional response data to log (response, summary, facts, etc.)
-    """
-    _write_ai_log(_RESPONSE_LOG, "response", call_type, call_id, **kwargs)
+
+def log_ai_request(call: LogCall, **details: Any) -> None:
+    _write("request.log", {"direction": "request", "type": call.call_type, "call_id": call.call_id, **details})
 
 
-def log_ai_call(call_type: str, **kwargs):
-    """
-    Log a non-LLM-pair event to runtime/logs/request.log.
+def log_ai_response(call: LogCall, **details: Any) -> None:
+    _write("response.log", {"direction": "response", "type": call.call_type, "call_id": call.call_id, **details})
 
-    Kept for auxiliary events such as RAG search metadata that do not have a
-    matching model response.
-    """
-    call_id = kwargs.pop("call_id", None) or new_call_id()
-    _write_ai_log(_REQUEST_LOG, "event", call_type, call_id, **kwargs)
-    return call_id
+
+def log_ai_call(call_type: str, **details: Any) -> None:
+    _write("request.log", {"direction": "event", "type": call_type, "call_id": uuid4().hex, **details})
+
+
+def log_error(context: str, error: Exception, *, url: str = "", **details: Any) -> None:
+    message = str(error)
+    stack = "".join(traceback.format_exception(error))
+    if url:
+        sanitized = safe_url(url)
+        message = message.replace(url, sanitized)
+        stack = stack.replace(url, sanitized)
+    _write("error.log", {"context": context, "error": message, "traceback": stack, **details})

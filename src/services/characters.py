@@ -19,7 +19,6 @@ _CHARACTER_FIELDS = {
     "greeting",
     "traits",
     "speech_style",
-    "temperature",
     "slug",
 }
 
@@ -46,7 +45,6 @@ def _character_to_document(slug: str, character: Character) -> dict:
         "greeting": character.greeting,
         "traits": character.traits,
         "speech_style": character.speech_style,
-        "temperature": character.temperature,
         "is_active": True,
         "version": 1,
     }

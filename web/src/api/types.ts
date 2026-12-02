@@ -16,7 +16,6 @@ export interface CharacterDetail extends CharacterSummary {
   greeting: string
   traits: string[]
   speech_style: string
-  temperature: number
 }
 
 export interface ThreadResponse {

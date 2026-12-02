@@ -34,6 +34,7 @@ class CliTests(unittest.TestCase):
         args = SimpleNamespace(config=False, list=False, new="aria", resume=None, thread=None, provider=None)
         with (
             patch.object(chat, "parse_args", return_value=args),
+            patch.object(chat, "ensure_settings_file"),
             patch.object(chat, "validate_llm_provider"),
             patch.object(chat, "connect_mongo", return_value=(Mock(), Mock())),
             patch.object(chat, "connect_qdrant", side_effect=ConnectionError("offline")),

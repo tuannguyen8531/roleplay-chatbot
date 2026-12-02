@@ -40,5 +40,4 @@ def get_character_detail(slug: str):
         greeting=character.greeting,
         traits=character.traits,
         speech_style=character.speech_style,
-        temperature=character.temperature,
     )

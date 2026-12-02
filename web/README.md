@@ -23,8 +23,12 @@ Open `http://localhost:5173`. Vite proxies `/api` to `http://127.0.0.1:8000`.
 
 ```bash
 npm --prefix web run test
-npm --prefix web run build
+uv run build
 ```
+
+The build checks TypeScript types and writes the production assets to `web/dist/`.
+Run `uv run serve` from the project root to open the built interface at
+`http://localhost:8000` alongside the API.
 
 ## Structure
 

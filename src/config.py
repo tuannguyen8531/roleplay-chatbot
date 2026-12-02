@@ -1,18 +1,46 @@
 """
 Configuration for the AI Roleplay Chatbot.
-Loads settings from .env file or environment variables.
+Loads project settings from JSON and deployment configuration from the environment.
 """
 
+import json
 import os
-from dataclasses import dataclass
+from contextlib import suppress
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from dotenv import load_dotenv
 
-from src.paths import PROJECT_ROOT
+from src.paths import PROJECT_ROOT, SETTINGS_PATH
+from src.utils.enums import Provider
 
 # Load .env file into os.environ before reading config
 # interpolate=True enables ${VAR} variable expansion within .env
 load_dotenv(PROJECT_ROOT / ".env", interpolate=True)
+
+SECRET_FIELDS = frozenset({"gemini_api_key", "openai_api_key", "mongodb_password"})
+ENV_ONLY_FIELDS = SECRET_FIELDS | {
+    "api_host",
+    "api_port",
+    "ollama_base_url",
+    "openai_base_url",
+    "mongodb_user",
+    "mongodb_host",
+    "mongodb_port",
+    "mongodb_db_name",
+    "qdrant_host",
+    "qdrant_port",
+}
+
+
+def _env_value(name: str, default: str | int | float | bool) -> str | int | float | bool:
+    raw = os.getenv(name.upper())
+    if raw is None:
+        return default
+    if isinstance(default, bool):
+        return raw.lower() == "true"
+    return type(default)(raw)
 
 
 @dataclass
@@ -20,7 +48,8 @@ class Config:
     """Application configuration."""
 
     # General LLM settings
-    llm_provider: str = "ollama"  # "ollama" or "gemini"
+    llm_provider: str = Provider.OLLAMA.value
+    log_retention_days: int = 30
 
     # API settings
     api_host: str = "127.0.0.1"
@@ -30,27 +59,40 @@ class Config:
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2:3b"
     ollama_utility_model: str = ""  # Smaller model for summary/diary (empty = use main model)
-    ollama_temperature: float = 0.8
     ollama_num_ctx: int = 8192  # Context window size
     ollama_embed_model: str = "nomic-embed-text"  # Embedding model for RAG
 
     # Gemini settings
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-1.5-flash"
-    gemini_utility_model: str = "gemini-1.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_utility_model: str = ""
+
+    # OpenAI-compatible settings
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_api_key: str = ""
+    openai_model: str = ""
+    openai_utility_model: str = ""
+
+    def model_for(self, provider: str) -> str:
+        if provider == Provider.GEMINI:
+            return self.gemini_model
+        if provider == Provider.OPENAI:
+            return self.openai_model
+        return self.ollama_model
 
     @property
     def active_model(self) -> str:
         """Get the configured main model name based on provider."""
-        if self.llm_provider.lower() == "gemini":
-            return self.gemini_model
-        return self.ollama_model
+        return self.model_for(self.llm_provider.strip().lower())
 
     @property
     def utility_model(self) -> str:
         """Model used for summarization and diary (falls back to main model)."""
-        if self.llm_provider.lower() == "gemini":
+        provider = self.llm_provider.strip().lower()
+        if provider == Provider.GEMINI:
             return self.gemini_utility_model or self.gemini_model
+        if provider == Provider.OPENAI:
+            return self.openai_utility_model or self.openai_model
         return self.ollama_utility_model or self.ollama_model
 
     # MongoDB settings
@@ -81,36 +123,56 @@ class Config:
     rag_score_threshold: float = 0.55  # Minimum cosine similarity for RAG results
     rag_min_message_length: int = 15  # Min chars for archive indexing
 
+    def __post_init__(self) -> None:
+        if type(self.log_retention_days) is not int or self.log_retention_days < 1:
+            raise ValueError("log_retention_days must be a positive integer")
+
     @classmethod
     def from_env(cls) -> Config:
         """Load configuration from environment variables."""
-        return cls(
-            llm_provider=os.getenv("LLM_PROVIDER", cls.llm_provider),
-            api_host=os.getenv("API_HOST", cls.api_host),
-            api_port=int(os.getenv("API_PORT", str(cls.api_port))),
-            ollama_base_url=os.getenv("OLLAMA_BASE_URL", cls.ollama_base_url),
-            ollama_model=os.getenv("OLLAMA_MODEL", cls.ollama_model),
-            ollama_utility_model=os.getenv("OLLAMA_UTILITY_MODEL", cls.ollama_utility_model),
-            ollama_temperature=float(os.getenv("OLLAMA_TEMPERATURE", str(cls.ollama_temperature))),
-            ollama_num_ctx=int(os.getenv("OLLAMA_NUM_CTX", str(cls.ollama_num_ctx))),
-            ollama_embed_model=os.getenv("OLLAMA_EMBED_MODEL", cls.ollama_embed_model),
-            gemini_api_key=os.getenv("GEMINI_API_KEY", cls.gemini_api_key),
-            gemini_model=os.getenv("GEMINI_MODEL", cls.gemini_model),
-            gemini_utility_model=os.getenv("GEMINI_UTILITY_MODEL", cls.gemini_utility_model),
-            mongodb_user=os.getenv("MONGODB_USER", cls.mongodb_user),
-            mongodb_password=os.getenv("MONGODB_PASSWORD", cls.mongodb_password),
-            mongodb_host=os.getenv("MONGODB_HOST", cls.mongodb_host),
-            mongodb_port=int(os.getenv("MONGODB_PORT", str(cls.mongodb_port))),
-            mongodb_db_name=os.getenv("MONGODB_DB_NAME", cls.mongodb_db_name),
-            max_history_messages=int(os.getenv("MAX_HISTORY_MESSAGES", str(cls.max_history_messages))),
-            diary_interval=int(os.getenv("DIARY_INTERVAL", str(cls.diary_interval))),
-            streaming=os.getenv("STREAMING", "true").lower() == "true",
-            qdrant_host=os.getenv("QDRANT_HOST", cls.qdrant_host),
-            qdrant_port=int(os.getenv("QDRANT_PORT", str(cls.qdrant_port))),
-            rag_score_threshold=float(os.getenv("RAG_SCORE_THRESHOLD", str(cls.rag_score_threshold))),
-            rag_min_message_length=int(os.getenv("RAG_MIN_MESSAGE_LENGTH", str(cls.rag_min_message_length))),
-        )
+        values = asdict(cls())
+        for name, default in values.items():
+            values[name] = _env_value(name, default)
+        return cls(**values)
+
+    @classmethod
+    def load(cls, path: Path = SETTINGS_PATH) -> Config:
+        """Use JSON for project settings and the environment for deployment configuration."""
+        try:
+            saved = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return cls.from_env()
+        except (OSError, ValueError) as error:
+            raise ValueError(f"Unable to read settings file {path}: {error}") from error
+        if not isinstance(saved, dict):
+            raise ValueError(f"Settings file {path} must contain a JSON object")
+
+        values = asdict(cls())
+        for name, value in saved.items():
+            if name not in values or name in ENV_ONLY_FIELDS:
+                continue
+            expected = type(values[name])
+            if type(value) is not expected and not (expected is float and type(value) is int):
+                raise ValueError(f"Setting {name!r} in {path} must be a {expected.__name__}")
+            values[name] = value
+        for name in ENV_ONLY_FIELDS:
+            values[name] = _env_value(name, values[name])
+        return cls(**values)
+
+
+def ensure_settings_file(settings: Config, path: Path = SETTINGS_PATH) -> None:
+    """Seed missing runtime settings without overwriting another process's file."""
+    if path.exists():
+        return
+    values = {name: value for name, value in asdict(settings).items() if name not in ENV_ONLY_FIELDS}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete_on_close=False) as temporary:
+        json.dump(values, temporary, ensure_ascii=False, indent=2, sort_keys=True)
+        temporary.write("\n")
+        temporary.close()
+        with suppress(FileExistsError):
+            os.link(temporary.name, path)
 
 
 # Global config instance
-config = Config.from_env()
+config = Config.load()

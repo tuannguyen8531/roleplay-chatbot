@@ -7,7 +7,7 @@ from dataclasses import fields
 from langgraph.checkpoint.mongodb import MongoDBSaver
 from pymongo import MongoClient
 
-from src.config import config
+from src.config import SECRET_FIELDS, config
 from src.services.characters import initialize_character_store
 
 
@@ -17,7 +17,7 @@ def public_config() -> dict:
     for field in fields(config):
         name = field.name
         value = getattr(config, name)
-        if "key" in name.lower() or "password" in name.lower():
+        if name in SECRET_FIELDS:
             data[name] = bool(value)
         else:
             data[name] = value

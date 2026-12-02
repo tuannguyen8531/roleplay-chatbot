@@ -9,10 +9,10 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from src.graph.builder import build_graph
 from src.graph.nodes.diary import diary_node, should_run_diary
-from src.messages import message_content_to_text
 from src.models.character import Character
 from src.models.state import RoleplayState
 from src.services.characters import get_character
+from src.utils.helpers import message_content_to_text
 
 
 def get_graph_state(thread_id: str, checkpointer: BaseCheckpointSaver):

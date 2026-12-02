@@ -14,8 +14,8 @@ import re
 from langchain_core.messages import HumanMessage, RemoveMessage
 
 from src.config import config
-from src.messages import message_content_to_text
 from src.models.state import RoleplayState
+from src.prompts import load_prompt
 from src.services.archive import (
     get_embedding,
     get_embeddings,
@@ -24,7 +24,8 @@ from src.services.archive import (
 )
 from src.services.facts import load_facts
 from src.services.llm import get_llm
-from src.services.logger import log_ai_call, log_ai_request, log_ai_response
+from src.services.logger import log_ai_call, log_error
+from src.utils.helpers import message_content_to_text
 
 # Module-level clients — set by main.py at startup
 _mongo_client = None
@@ -55,7 +56,8 @@ def _safe_index_batch(client, messages, character_name, thread_id):
     """Safely index a batch of conversation messages in a background task."""
     try:
         index_batch(client, messages, character_name, thread_id)
-    except Exception:
+    except Exception as error:
+        log_error("Background archive indexing failed", error, character=character_name, thread_id=thread_id)
         _archive_logger.exception("Unexpected background archive indexing failure")
 
 
@@ -125,12 +127,8 @@ def _needs_rag_by_keyword(query: str) -> bool:
 
 
 def _get_summary_llm():
-    """Get a low-temperature LLM for summarization (factual, not creative).
-    Uses utility_model if configured for faster processing."""
-    return get_llm(
-        model_name=config.utility_model,
-        temperature=0.3,  # Low temp for accurate summarization
-    )
+    """Get the utility model for summarization."""
+    return get_llm(model_name=config.utility_model)
 
 
 def _summarize_messages(messages: list, existing_summary: str, character_name: str) -> str:
@@ -148,54 +146,15 @@ def _summarize_messages(messages: list, existing_summary: str, character_name: s
         role = "User" if msg.type == "human" else character_name
         conversation_text += f"{role}: {message_content_to_text(msg.content)}\n"
 
-    # Build summarization prompt
-    if existing_summary:
-        prompt = (
-            f"Summarize the roleplay conversation between User and {character_name}. "
-            f"""Merge the existing summary with new events.
-
-Existing summary:
-{existing_summary}
-
-New conversation:
-{conversation_text}
-
-Rules:
-- Write 3-5 sentences max
-- Focus on: plot events, decisions made, relationship changes, locations visited
-- Use character name "{character_name}" (not "Character")
-- Keep track of user's in-character name if revealed
-- No preamble, just the summary"""
-        )
-    else:
-        prompt = f"""Summarize this roleplay conversation between User and {character_name}.
-
-{conversation_text}
-
-Rules:
-- Write 3-5 sentences max
-- Focus on: plot events, decisions made, relationship changes, locations visited
-- Use character name "{character_name}" (not "Character")
-- Keep track of user's in-character name if revealed
-- No preamble, just the summary"""
-
-    call_id = log_ai_request(
-        "summarize",
+    template = "merge" if existing_summary else "summarize"
+    prompt = load_prompt(template).format(
+        character_name=character_name,
         existing_summary=existing_summary,
-        messages_to_summarize=len(messages),
-        prompt=prompt,
+        conversation=conversation_text,
     )
 
-    response = llm.invoke([HumanMessage(content=prompt)])
-    summary = message_content_to_text(response.content).strip()
-
-    log_ai_response(
-        "summarize",
-        call_id=call_id,
-        summary=summary,
-    )
-
-    return summary
+    response = llm.invoke([HumanMessage(content=prompt)], call_type="summarize")
+    return message_content_to_text(response.content).strip()
 
 
 def _get_trim_cutoff(messages: list, keep_count: int) -> int:

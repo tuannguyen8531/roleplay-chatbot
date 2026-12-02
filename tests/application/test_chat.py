@@ -22,8 +22,6 @@ class ChatTests(unittest.TestCase):
             ("src.graph.nodes.entry._mongo_client", None),
             ("src.graph.nodes.entry._qdrant_client", None),
             ("src.graph.nodes.generate.get_llm", Mock(return_value=self.model)),
-            ("src.graph.nodes.generate.log_ai_request", Mock(return_value="call")),
-            ("src.graph.nodes.generate.log_ai_response", Mock()),
         ):
             mock = patch(target, value)
             mock.start()

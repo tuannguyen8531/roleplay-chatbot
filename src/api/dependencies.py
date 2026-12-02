@@ -24,13 +24,13 @@ from src.application.runtime import (
     setup_background_executor,
     shutdown_background_executor,
 )
-from src.config import config
-from src.messages import message_content_to_text
+from src.config import config, ensure_settings_file
 from src.models.character import Character
 from src.services.characters import get_character
 from src.services.threads import (
     touch_thread_document,
 )
+from src.utils.helpers import message_content_to_text
 
 
 @dataclass
@@ -154,6 +154,7 @@ def _run_message_for_character(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    ensure_settings_file(config)
     mongo_client, checkpointer = connect_mongo()
     qdrant_client = None
     try:
