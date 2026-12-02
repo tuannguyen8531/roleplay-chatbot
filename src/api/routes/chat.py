@@ -30,7 +30,7 @@ def chat(payload: ChatRequest, request: Request):
             thread_id = payload.thread_id
             _assert_thread_belongs_to_character(runtime=runtime, thread_id=thread_id, character=character)
         else:
-            doc = create_thread_document(runtime.mongo_client, character)
+            doc = create_thread_document(runtime.db, character)
             thread_id = doc["thread_id"]
 
         return _run_message_for_character(

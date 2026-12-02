@@ -13,7 +13,7 @@ src/
 ├── application/
 │   ├── chat.py          Shared graph invocation and diary scheduling
 │   └── runtime.py       Dependency initialization and background workers
-├── services/            MongoDB/Qdrant persistence, LLM providers, and logs
+├── services/            SQLite + sqlite-vec persistence, LLM providers, and logs
 │   └── llm/             Provider factory and direct HTTP chat adapters
 ├── models/              Character definitions and LangGraph state
 ├── graph/               Context preparation, generation, and diary extraction
@@ -44,12 +44,13 @@ in `.python-version`, `pyproject.toml`, and `uv.lock` before this reorganization
 - Imports under `app.*` now use their owners under `src.*`; internal Python
   imports are not kept as compatibility shims.
 - Character defaults now live in `src/configs/characters.json`.
-  Existing MongoDB character documents are still preserved during seeding.
+  Existing SQLite character rows are preserved during seeding.
 - New LLM logs go to `runtime/logs/`; old `logs/` files are left untouched.
 - `uv run cli`, `uv run api`, and `python main.py` retain their existing roles.
   `uv run serve` is the equivalent server command used by `novel-ai-trans`.
-- Database collections, thread identifiers, checkpoints, and bind mounts are
-  unchanged. This migration does not start containers or modify stored data.
+- Storage uses a single SQLite file (`runtime/database/chatbot.db`) in WAL mode
+  for characters, threads, LangGraph checkpoints, facts, and `sqlite-vec`
+  conversation archive vectors — no Docker containers required.
 
 ## Web phase
 
@@ -71,7 +72,7 @@ Arguments after `--` go to pytest. Each stage reports PASS/FAIL; all selected
 stages run, and any failure produces a nonzero exit code. Frontend checks are
 deferred until the web application is implemented.
 
-Tests mock MongoDB, Qdrant, and LLM collaborators; they verify graph execution,
+Tests use in-memory SQLite and mock LLM collaborators; they verify graph execution,
 CLI/API integration, route compatibility, resource paths, model-layer dependencies,
-and validation command behavior. Real database and provider connectivity must be
+and validation command behavior. Real LLM provider connectivity must be
 checked separately in a configured environment.

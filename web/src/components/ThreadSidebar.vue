@@ -185,7 +185,7 @@ function confirmDelete(threadId: string) {
           aria-hidden="true"
         />
         <span class="truncate">
-          {{ health ? `${health.provider} · ${health.qdrant === 'ok' ? 'RAG on' : 'RAG off'}` : 'API offline' }}
+          {{ health ? `${health.provider} · ${health.archive === 'ok' ? 'RAG on' : 'RAG off'}` : 'API offline' }}
         </span>
       </div>
 

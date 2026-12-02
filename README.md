@@ -1,27 +1,26 @@
 # Roleplay Chatbot
 
-Local AI roleplay chatbot built with LangGraph, MongoDB, and Qdrant.
+Local AI roleplay chatbot built with LangGraph, SQLite, and `sqlite-vec`.
 
-The project currently provides a terminal CLI and a FastAPI backend. A Vue + TypeScript web frontend is planned under `web/`. It persists conversation state in MongoDB, keeps long-term facts per character, and uses Qdrant plus local embeddings for recall/archive search.
+The project provides a terminal CLI, a FastAPI backend, and a Vue + TypeScript web frontend under `web/`. It persists conversation state, characters, threads, long-term facts, and vector archive embeddings in a single SQLite database (`runtime/database/chatbot.db`) with no Docker containers required.
 
 ## Features
 
 - Roleplay as configurable characters.
-- Persistent conversations through LangGraph MongoDB checkpoints.
-- Character definitions loaded from MongoDB at runtime.
-- `src/configs/characters.json` supplies default profiles when a MongoDB character collection is first initialized.
-- Long-term user facts stored in MongoDB.
-- Conversation archive and semantic recall through Qdrant.
+- Persistent conversations through LangGraph SQLite checkpoints (`langgraph-checkpoint-sqlite`).
+- Character definitions loaded from SQLite at runtime.
+- `src/configs/characters.json` supplies default profiles when a SQLite database is first initialized.
+- Long-term user facts stored in SQLite.
+- Conversation archive and semantic recall through `sqlite-vec` plus local embeddings.
 - Supports Ollama, Gemini, and OpenAI-compatible providers over HTTP.
-- FastAPI MVP for character/thread/message workflows.
+- FastAPI backend and Vue web interface for character/thread/message workflows.
 - Daily provider request, response, and error logs with matching `call_id` values.
 
 ## Requirements
 
 - Python 3.14+
 - `uv`
-- Docker and Docker Compose
-- Ollama, if using the `ollama` provider
+- Ollama, if using the `ollama` provider (or local embeddings for RAG archive)
 - Gemini API key, if using the `gemini` provider
 
 ## Setup
@@ -56,14 +55,7 @@ OPENAI_API_KEY=
 OPENAI_MODEL=
 OPENAI_UTILITY_MODEL=
 
-MONGODB_USER=chatbot
-MONGODB_PASSWORD=chatbot
-MONGODB_HOST=localhost
-MONGODB_PORT=27017
-MONGODB_DB_NAME=chatbot
-
-QDRANT_HOST=localhost
-QDRANT_PORT=6333
+DATABASE_PATH=runtime/database/chatbot.db
 
 MAX_HISTORY_MESSAGES=20
 DIARY_INTERVAL=5
@@ -72,11 +64,7 @@ RAG_SCORE_THRESHOLD=0.55
 RAG_MIN_MESSAGE_LENGTH=15
 ```
 
-Start MongoDB and Qdrant:
-
-```bash
-docker compose up -d
-```
+No external database or Docker container is needed — the SQLite database file is created automatically on first run.
 
 If using Ollama, start Ollama and pull the required models:
 
@@ -270,8 +258,8 @@ Provider selection is server-side only for the MVP. Set `LLM_PROVIDER` in `.env`
 ## Character Storage
 
 The app reads `src/configs/characters.json` only when initializing a new
-MongoDB character collection. After that, the CLI and API read and write
-character profiles in MongoDB. Existing slugs stay valid for stored conversations.
+SQLite database. After that, the CLI and API read and write
+character profiles in SQLite. Existing slugs stay valid for stored conversations.
 
 Use the following JSON for `uv run cli --add-character` or `POST /api/characters`.
 The app assigns a unique seven-character slug using lowercase letters and digits.
@@ -290,7 +278,7 @@ The app assigns a unique seven-character slug using lowercase letters and digits
 The API returns `201 Created` with the character profile and generated `slug`.
 `DELETE /api/characters/{slug}` returns `204 No Content` on success and `404`
 for an unknown or previously deleted character. Deletion removes the profile,
-threads, checkpoints, facts, and Qdrant archive entries. AI logs are retained
+threads, checkpoints, facts, and conversation archive entries atomically. AI logs are retained
 under the configured log retention policy.
 If a storage step fails, the API returns `503` and retains an inactive profile
 so the operation can be retried with the same slug. Legacy entries shared by
@@ -315,10 +303,9 @@ src/graph/           Context, response generation, and diary nodes
 src/paths.py         Shared configuration and runtime paths
 src/configs/         Default character seed data
 src/prompts/         Shared Markdown prompt templates
-runtime/             Generated logs (ignored by Git)
+runtime/             Generated SQLite database, settings, locks, and logs (ignored by Git)
 tests/               Backend regression tests
-web/                 Planned Vue + TypeScript frontend
-.database/           MongoDB and Qdrant bind mounts (ignored by Git)
+web/                 Vue + TypeScript frontend
 main.py              Compatibility entrypoint for terminal chat
 ```
 
@@ -347,13 +334,12 @@ uv run test -- --ignore=tests/api
 uv run test -- -k chat
 ```
 
-Development tools are installed by `uv sync`. Tests use mocks and do not require
-MongoDB, Qdrant, or an LLM server.
+Development tools are installed by `uv sync`. Tests run against in-memory SQLite
+and do not require Docker or an LLM server.
 `uv run api` remains an alias for `uv run serve`.
 
 ## Notes
 
-- MongoDB is required for normal CLI startup.
-- Qdrant is optional at runtime; if unavailable, conversation archive recall is disabled.
-- With Gemini or an OpenAI-compatible provider, local conversation recall still uses Ollama embeddings.
+- All persistence (characters, threads, LangGraph checkpoints, long-term facts, and vector archive) runs inside a single embedded SQLite file (`runtime/database/chatbot.db`).
+- With Gemini or an OpenAI-compatible provider, local conversation recall still uses Ollama embeddings when Ollama is running.
 - API endpoints currently cover the MVP only: health, config, character reads, thread metadata, messages, and thread delete.

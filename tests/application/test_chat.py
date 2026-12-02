@@ -9,7 +9,8 @@ from langgraph.checkpoint.memory import InMemorySaver
 from src.application.chat import get_graph_state, run_chat_turn
 from src.config import config
 from src.models.character import Character
-from src.services.threads import thread_prefixes
+from src.services.database import Database
+from src.services.threads import thread_prefixes, touch_thread_document
 
 
 class ChatTests(unittest.TestCase):
@@ -19,8 +20,7 @@ class ChatTests(unittest.TestCase):
         self.model = Mock()
         self.model.invoke.side_effect = lambda *args, **kwargs: AIMessage(content="Welcome back, traveler.")
         for target, value in (
-            ("src.graph.nodes.entry._mongo_client", None),
-            ("src.graph.nodes.entry._qdrant_client", None),
+            ("src.graph.nodes.entry._db", None),
             ("src.graph.nodes.generate.get_llm", Mock(return_value=self.model)),
         ):
             mock = patch(target, value)
@@ -73,3 +73,29 @@ class ChatTests(unittest.TestCase):
         snapshot = executor.submit.call_args.args[1]
         self.assertEqual(snapshot["character_name"], "Aria")
         self.assertEqual(len(snapshot["messages"]), 2)
+
+    def test_sqlite_checkpoints_prune_to_latest_snapshot_without_losing_state(self):
+        db = Database(":memory:")
+        self.addCleanup(db.close)
+        for text in ("First message", "Second message", "Third message"):
+            result = run_chat_turn(
+                character=self.character,
+                thread_id="aria-prune",
+                message=text,
+                checkpointer=db.checkpointer,
+            )
+            touch_thread_document(db, self.character, "aria-prune", result=result)
+
+        with db.read() as conn:
+            checkpoint_count = conn.execute("SELECT COUNT(*) FROM checkpoints WHERE thread_id = ?", ("aria-prune",)).fetchone()[0]
+            writes_count = conn.execute("SELECT COUNT(*) FROM writes WHERE thread_id = ?", ("aria-prune",)).fetchone()[0]
+
+        self.assertEqual(checkpoint_count, 1)
+        self.assertEqual(writes_count, 0)
+
+        state = get_graph_state("aria-prune", db.checkpointer)
+        self.assertEqual(state.values["turn_count"], 3)
+        self.assertEqual(
+            [m.content for m in state.values["messages"] if m.type == "human"],
+            ["First message", "Second message", "Third message"],
+        )

@@ -1,16 +1,37 @@
-"""Persist and query conversation metadata, checkpoints, and archives."""
+"""Persist and query conversation metadata, checkpoints, and archives in SQLite."""
 
-import re
+import json
+import sqlite3
 import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from pymongo import MongoClient
-
 from src.config import config
 from src.models.character import Character
 from src.models.state import RoleplayState
+from src.services.database import Database
 from src.utils.locks import character_activity
+
+
+def _parse_iso_utc(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value)
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def _row_to_thread_doc(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "thread_id": row["thread_id"],
+        "character_slug": row["character_slug"],
+        "character_name": row["character_name"],
+        "provider": row["provider"],
+        "model": row["model"],
+        "turn_count": row["turn_count"],
+        "message_count": row["message_count"],
+        "created_at": _parse_iso_utc(row["created_at"]),
+        "updated_at": _parse_iso_utc(row["updated_at"]),
+    }
 
 
 def make_thread_id(character: Character) -> str:
@@ -32,47 +53,69 @@ def thread_prefixes(character: Character) -> list[str]:
 
 def find_recent_threads(
     character: Character | None,
-    mongo_client: MongoClient,
+    db: Database,
     limit: int = 20,
 ) -> list[dict]:
     """Find recent checkpoint thread ids, optionally filtered by character."""
-    checkpoints = mongo_client[config.mongodb_db_name]["checkpoints"]
-    match = {}
-    if character is not None:
-        prefixes = "|".join(re.escape(prefix) for prefix in thread_prefixes(character))
-        match = {"thread_id": {"$regex": f"^({prefixes})-"}}
+    with db.read() as conn:
+        rows = conn.execute(
+            """
+            SELECT c.thread_id, c.checkpoint_id AS last_update, c.metadata
+            FROM checkpoints c
+            INNER JOIN (
+                SELECT thread_id, MAX(checkpoint_id) AS max_checkpoint_id
+                FROM checkpoints
+                GROUP BY thread_id
+            ) latest
+                ON c.thread_id = latest.thread_id
+                AND c.checkpoint_id = latest.max_checkpoint_id
+            ORDER BY c.checkpoint_id DESC
+            """
+        ).fetchall()
 
-    pipeline = [
-        {"$match": match},
-        {"$sort": {"checkpoint_id": -1}},
-        {
-            "$group": {
-                "_id": "$thread_id",
-                "last_update": {"$first": "$checkpoint_id"},
-                "step": {"$first": "$metadata.step"},
-            }
-        },
-        {"$sort": {"last_update": -1}},
-        {"$limit": limit},
-    ]
-    return list(checkpoints.aggregate(pipeline))
+    prefixes = tuple(f"{prefix}-" for prefix in thread_prefixes(character)) if character is not None else None
+    results = []
+    for row in rows:
+        thread_id = str(row["thread_id"])
+        if prefixes is not None and not thread_id.startswith(prefixes):
+            continue
+        step = None
+        raw_metadata = row["metadata"]
+        if raw_metadata:
+            try:
+                text = raw_metadata.decode("utf-8", "ignore") if isinstance(raw_metadata, bytes) else str(raw_metadata)
+                step = json.loads(text).get("step")
+            except ValueError, AttributeError:
+                step = None
+        results.append({"_id": thread_id, "last_update": row["last_update"], "step": step})
+        if len(results) >= limit:
+            break
+    return results
 
 
-def get_latest_thread(character: Character, mongo_client: MongoClient) -> str | None:
+def get_latest_thread(character: Character, db: Database) -> str | None:
     """Return the latest thread id for a character if one exists."""
-    threads = find_recent_threads(character, mongo_client, limit=1)
+    threads = find_recent_threads(character, db, limit=1)
     return threads[0]["_id"] if threads else None
 
 
+def get_thread_document(db: Database, thread_id: str) -> dict[str, Any] | None:
+    """Fetch stored metadata for a single thread."""
+    with db.read() as conn:
+        row = conn.execute("SELECT * FROM threads WHERE thread_id = ?", (thread_id,)).fetchone()
+    return _row_to_thread_doc(row) if row is not None else None
+
+
 def create_thread_document(
-    mongo_client: MongoClient,
+    db: Database,
     character: Character,
     thread_id: str | None = None,
-) -> dict:
-    """Create or update API thread metadata."""
+) -> dict[str, Any]:
+    """Create API thread metadata if absent."""
     now = datetime.now(UTC)
+    now_iso = now.isoformat()
     thread_id = thread_id or make_thread_id(character)
-    document = {
+    document: dict[str, Any] = {
         "thread_id": thread_id,
         "character_slug": character.slug,
         "character_name": character.name,
@@ -81,96 +124,171 @@ def create_thread_document(
         "created_at": now,
         "updated_at": now,
     }
-    mongo_client[config.mongodb_db_name]["threads"].update_one(
-        {"thread_id": thread_id},
-        {"$setOnInsert": document},
-        upsert=True,
-    )
+    with db.transaction() as conn:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO threads
+                (thread_id, character_slug, character_name, provider, model, turn_count, message_count, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
+            """,
+            (
+                thread_id,
+                character.slug,
+                character.name,
+                config.llm_provider,
+                config.active_model,
+                now_iso,
+                now_iso,
+            ),
+        )
     return document
 
 
+def _prune_checkpoints_in_conn(conn: sqlite3.Connection, thread_id: str, keep: int = 1) -> int:
+    """Keep only the latest `keep` checkpoints per namespace for a thread."""
+    # ponytail: keeps latest snapshot per thread (no time-travel); bump `keep` if state rollback/history is ever added.
+    if keep < 1:
+        raise ValueError("keep must be at least 1")
+    namespaces = conn.execute(
+        "SELECT DISTINCT checkpoint_ns FROM checkpoints WHERE thread_id = ?",
+        (thread_id,),
+    ).fetchall()
+    deleted = 0
+    for row in namespaces:
+        ns = str(row["checkpoint_ns"])
+        keep_ids = [
+            str(r["checkpoint_id"])
+            for r in conn.execute(
+                """
+                SELECT checkpoint_id FROM checkpoints
+                WHERE thread_id = ? AND checkpoint_ns = ?
+                ORDER BY checkpoint_id DESC LIMIT ?
+                """,
+                (thread_id, ns, keep),
+            ).fetchall()
+        ]
+        if not keep_ids:
+            continue
+        placeholders = ",".join("?" for _ in keep_ids)
+        deleted += conn.execute(
+            f"DELETE FROM checkpoints WHERE thread_id = ? AND checkpoint_ns = ? AND checkpoint_id NOT IN ({placeholders})",
+            (thread_id, ns, *keep_ids),
+        ).rowcount
+        conn.execute(
+            f"DELETE FROM writes WHERE thread_id = ? AND checkpoint_ns = ? AND checkpoint_id NOT IN ({placeholders})",
+            (thread_id, ns, *keep_ids),
+        )
+    return deleted
+
+
+def prune_thread_checkpoints(db: Database, thread_id: str, keep: int = 1) -> int:
+    """Prune superseded LangGraph checkpoints and writes for a thread."""
+    with db.transaction() as conn:
+        return _prune_checkpoints_in_conn(conn, thread_id, keep=keep)
+
+
 def touch_thread_document(
-    mongo_client: MongoClient,
+    db: Database,
     character: Character,
     thread_id: str,
     result: RoleplayState | dict[str, Any] | None = None,
-):
-    """Refresh API thread metadata after a chat turn."""
-    update = {
-        "character_slug": character.slug,
-        "character_name": character.name,
-        "provider": config.llm_provider,
-        "model": config.active_model,
-        "updated_at": datetime.now(UTC),
-    }
-    if result is not None:
-        update["turn_count"] = result.get("turn_count", 0)
-        update["message_count"] = len(result.get("messages", []))
-    mongo_client[config.mongodb_db_name]["threads"].update_one(
-        {"thread_id": thread_id},
-        {
-            "$set": update,
-            "$setOnInsert": {
-                "thread_id": thread_id,
-                "created_at": datetime.now(UTC),
-            },
-        },
-        upsert=True,
-    )
+) -> None:
+    """Refresh API thread metadata and prune old checkpoints after a chat turn."""
+    now_iso = datetime.now(UTC).isoformat()
+    turn_count = int(result.get("turn_count", 0)) if result is not None else None
+    message_count = len(result.get("messages", [])) if result is not None else None
+
+    with db.transaction() as conn:
+        if result is not None:
+            conn.execute(
+                """
+                INSERT INTO threads (
+                    thread_id, character_slug, character_name, provider, model,
+                    turn_count, message_count, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(thread_id) DO UPDATE SET
+                    character_slug = excluded.character_slug,
+                    character_name = excluded.character_name,
+                    provider = excluded.provider,
+                    model = excluded.model,
+                    turn_count = excluded.turn_count,
+                    message_count = excluded.message_count,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    thread_id,
+                    character.slug,
+                    character.name,
+                    config.llm_provider,
+                    config.active_model,
+                    turn_count,
+                    message_count,
+                    now_iso,
+                    now_iso,
+                ),
+            )
+            _prune_checkpoints_in_conn(conn, thread_id, keep=1)
+        else:
+            conn.execute(
+                """
+                INSERT INTO threads
+                    (thread_id, character_slug, character_name, provider, model, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(thread_id) DO UPDATE SET
+                    character_slug = excluded.character_slug,
+                    character_name = excluded.character_name,
+                    provider = excluded.provider,
+                    model = excluded.model,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    thread_id,
+                    character.slug,
+                    character.name,
+                    config.llm_provider,
+                    config.active_model,
+                    now_iso,
+                    now_iso,
+                ),
+            )
 
 
 def list_thread_documents(
-    mongo_client: MongoClient,
+    db: Database,
     character: Character | None = None,
     limit: int = 20,
-) -> list[dict]:
-    """List API-created thread metadata."""
-    query = {}
-    if character is not None:
-        query["character_slug"] = character.slug
-    cursor = mongo_client[config.mongodb_db_name]["threads"].find(query).sort("updated_at", -1).limit(limit)
-    return list(cursor)
+) -> list[dict[str, Any]]:
+    """List thread metadata ordered by most recently updated."""
+    with db.read() as conn:
+        if character is not None:
+            rows = conn.execute(
+                "SELECT * FROM threads WHERE character_slug = ? ORDER BY updated_at DESC LIMIT ?",
+                (character.slug, limit),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM threads ORDER BY updated_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+    return [_row_to_thread_doc(row) for row in rows]
 
 
-def delete_thread(thread_id: str, mongo_client: MongoClient, qdrant_client=None) -> dict:
-    """Delete all checkpoints and vector embeddings associated with a thread_id."""
+def delete_thread(thread_id: str, db: Database) -> dict[str, Any]:
+    """Delete metadata, checkpoints, writes, and vector archive rows for a thread atomically."""
     with character_activity():
-        return _delete_thread(thread_id, mongo_client, qdrant_client)
+        return _delete_thread(thread_id, db)
 
 
-def _delete_thread(thread_id: str, mongo_client: MongoClient, qdrant_client) -> dict:
-    db = mongo_client[config.mongodb_db_name]
-    thread_doc_del = db["threads"].delete_many({"thread_id": thread_id})
-    checkpoint_del = db["checkpoints"].delete_many({"thread_id": thread_id})
-    writes_del = db["checkpoint_writes"].delete_many({"thread_id": thread_id})
-    blobs_del = db["checkpoint_blobs"].delete_many({"thread_id": thread_id})
-    total_mongo = checkpoint_del.deleted_count + writes_del.deleted_count + blobs_del.deleted_count
-
-    qdrant_deleted = False
-    if qdrant_client is not None:
-        try:
-            from qdrant_client.http import models as qdrant_models
-
-            from src.services.archive import COLLECTION_NAME
-
-            collections = [c.name for c in qdrant_client.get_collections().collections]
-            if COLLECTION_NAME in collections:
-                filters: list[qdrant_models.Condition] = [
-                    qdrant_models.FieldCondition(
-                        key="thread_id",
-                        match=qdrant_models.MatchValue(value=thread_id),
-                    )
-                ]
-                qdrant_client.delete(
-                    collection_name=COLLECTION_NAME,
-                    points_selector=qdrant_models.FilterSelector(filter=qdrant_models.Filter(must=filters)),
-                )
-                qdrant_deleted = True
-        except Exception:
-            qdrant_deleted = False
+def _delete_thread(thread_id: str, db: Database) -> dict[str, Any]:
+    with db.transaction() as conn:
+        thread_del = conn.execute("DELETE FROM threads WHERE thread_id = ?", (thread_id,)).rowcount
+        checkpoint_del = conn.execute("DELETE FROM checkpoints WHERE thread_id = ?", (thread_id,)).rowcount
+        writes_del = conn.execute("DELETE FROM writes WHERE thread_id = ?", (thread_id,)).rowcount
+        archive_del = conn.execute("DELETE FROM conversation_archive WHERE thread_id = ?", (thread_id,)).rowcount
 
     return {
         "thread_id": thread_id,
-        "mongo_records_deleted": total_mongo + thread_doc_del.deleted_count,
-        "qdrant_deleted": qdrant_deleted,
+        "records_deleted": thread_del + checkpoint_del + writes_del,
+        "archive_deleted": archive_del > 0,
     }

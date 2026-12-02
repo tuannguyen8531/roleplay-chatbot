@@ -1,8 +1,7 @@
-"""Check HTTP routing without starting real database services."""
+"""Check HTTP routing against an in-memory SQLite database."""
 
 import re
 import unittest
-from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -13,34 +12,25 @@ from langchain_core.messages import AIMessage
 
 from src.api.app import create_app
 from src.api.dependencies import ApiRuntime
-from src.config import config
+from src.models.character import Character
 from src.services import characters
+from src.services.database import Database
+from src.services.threads import create_thread_document, get_thread_document
 
 
 class ApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.app = create_app()
-        self.mongo = MagicMock()
-        self.collection = self.mongo[config.mongodb_db_name]["threads"]
-        profiles = {
-            "aria": {"_id": "aria", "slug": "aria", "name": "Aria", "persona": "Ranger", "background": "Forest", "greeting": "Hi"}
-        }
-        character_collection = MagicMock()
-        character_collection.find_one.side_effect = lambda query: profiles.get(query["slug"])
-        character_collection.find.side_effect = lambda _: [doc for doc in profiles.values() if doc.get("is_active") is not False]
-        character_collection.insert_one.side_effect = lambda doc: profiles.update({doc["slug"]: doc | {"_id": doc["slug"]}})
-        character_collection.delete_one.side_effect = lambda query: profiles.pop(query["_id"], None)
+        self.db = Database(":memory:")
+        self.addCleanup(self.db.close)
 
-        def update(query, data):
-            doc = profiles.get(query["_id"])
-            if doc is None or doc.get("is_active") is False:
-                return SimpleNamespace(matched_count=0)
-            doc.update(data["$set"])
-            return SimpleNamespace(matched_count=1)
-
-        character_collection.update_one.side_effect = update
-        self.enterContext(patch.object(characters, "_collection", character_collection))
-        self.app.state.runtime = ApiRuntime(self.mongo, MagicMock(), MagicMock())
+        with self.db.transaction() as conn:
+            characters._insert_character_row(
+                conn,
+                characters._character_document(Character("Aria", "Ranger", "Forest", "Hi", slug="aria", generated_slug=False)),
+            )
+        self.enterContext(patch.object(characters, "_db", self.db))
+        self.app.state.runtime = ApiRuntime(self.db, self.db.checkpointer, MagicMock())
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=self.app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
 
@@ -63,37 +53,27 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get(f"/api/characters/{slug}")).json()["name"], "An Hòa")
         self.assertIn(slug, [row["slug"] for row in (await self.client.get("/api/characters")).json()])
 
-        self.collection.find_one.return_value = {"thread_id": "old-thread", "character_slug": slug}
+        owner = characters.get_character(slug, by_slug=True)
+        assert owner is not None
+        create_thread_document(self.db, owner, thread_id="old-thread")
 
-        def purge(*_):
-            self.collection.find_one.return_value = None
-
-        with patch.object(characters, "purge_character", side_effect=purge):
-            deleted = await self.client.delete(f"/api/characters/{slug}")
+        deleted = await self.client.delete(f"/api/characters/{slug}")
         self.assertEqual(deleted.status_code, 204)
         self.assertEqual(deleted.content, b"")
         self.assertEqual((await self.client.get(f"/api/characters/{slug}")).status_code, 404)
         self.assertNotIn(slug, [row["slug"] for row in (await self.client.get("/api/characters")).json()])
         self.assertEqual((await self.client.delete(f"/api/characters/{slug}")).status_code, 404)
-        empty = SimpleNamespace(values={})
-        with (
-            patch("src.application.chat.get_graph_state", return_value=empty),
-            patch("src.api.routes.threads.get_graph_state", return_value=empty),
-        ):
-            self.assertEqual(
-                (await self.client.post("/api/threads/old-thread/messages", json={"message": "Hi"})).status_code, 404
-            )
-            history = await self.client.get("/api/threads/old-thread/messages")
+        self.assertEqual((await self.client.post("/api/threads/old-thread/messages", json={"message": "Hi"})).status_code, 404)
+        history = await self.client.get("/api/threads/old-thread/messages")
         self.assertEqual(history.status_code, 404)
 
     async def test_partial_character_delete_is_retryable(self):
-        with patch.object(characters, "purge_character", side_effect=ConnectionError("Qdrant unavailable")):
+        with patch.object(characters, "purge_character", side_effect=RuntimeError("database busy")):
             response = await self.client.delete("/api/characters/aria")
         self.assertEqual(response.status_code, 503)
         self.assertIn("Retry", response.json()["detail"])
         self.assertEqual((await self.client.get("/api/characters/aria")).status_code, 404)
-        with patch.object(characters, "purge_character"):
-            self.assertEqual((await self.client.delete("/api/characters/aria")).status_code, 204)
+        self.assertEqual((await self.client.delete("/api/characters/aria")).status_code, 204)
 
     async def test_openapi_documents_only_canonical_routes(self):
         schema = (await self.client.get("/openapi.json")).json()
@@ -133,7 +113,8 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_runtime_health_and_uninitialized_runtime(self):
         response = await self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["qdrant"], "disabled")
+        self.assertEqual(response.json()["storage"], "sqlite")
+        self.assertEqual(response.json()["archive"], "ok")
         del self.app.state.runtime
         self.assertEqual((await self.client.get("/api/health")).status_code, 503)
 
@@ -142,7 +123,6 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(created.status_code, 201)
         thread_id = created.json()["thread_id"]
         self.assertTrue(thread_id.startswith("aria-"))
-        self.collection.find_one.return_value = {"thread_id": thread_id, "character_slug": "aria"}
         with patch(
             "src.api.dependencies.run_chat_turn", return_value={"messages": [AIMessage(content="Hello, Rowan.")], "turn_count": 1}
         ) as turn:
@@ -150,10 +130,14 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["response"], "Hello, Rowan.")
         self.assertEqual(turn.call_args.kwargs["thread_id"], thread_id)
-        self.assertEqual(self.collection.update_one.call_count, 2)
+        stored = get_thread_document(self.db, thread_id)
+        assert stored is not None
+        self.assertEqual(stored["turn_count"], 1)
+        self.assertEqual(stored["message_count"], 1)
 
     async def test_direct_chat_rejects_character_mismatch(self):
-        self.collection.find_one.return_value = {"character_slug": "kai"}
+        kai = Character("Kai", "Mage", "Tower", "Yo", slug="kai")
+        create_thread_document(self.db, kai, thread_id="kai-test")
         response = await self.client.post("/api/chat", json={"character": "aria", "thread_id": "kai-test", "message": "Hello"})
         self.assertEqual(response.status_code, 409)
 
@@ -163,25 +147,23 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_thread_and_existing_empty_thread(self):
         with patch("src.api.routes.threads.get_graph_state", return_value=SimpleNamespace(values={})):
-            self.collection.find_one.return_value = None
             self.assertEqual((await self.client.get("/api/threads/missing/messages")).status_code, 404)
-            self.collection.find_one.return_value = {"thread_id": "aria-empty"}
+            aria = characters.get_character("aria", by_slug=True)
+            assert aria is not None
+            create_thread_document(self.db, aria, thread_id="aria-empty")
             response = await self.client.get("/api/threads/aria-empty/messages")
             self.assertEqual(response.json(), [])
 
-    async def test_naive_mongo_timestamps_serialize_as_utc(self):
-        naive_utc = datetime(2026, 12, 2, 7, 22, 0)
-        cursor = MagicMock()
-        cursor.sort.return_value.limit.return_value = [
-            {
-                "thread_id": "aria-utc1",
-                "character_slug": "aria",
-                "character_name": "Aria",
-                "created_at": naive_utc,
-                "updated_at": naive_utc,
-            }
-        ]
-        self.collection.find.return_value = cursor
+    async def test_naive_timestamps_serialize_as_utc(self):
+        naive_iso = "2026-12-02T07:22:00"
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT INTO threads (thread_id, character_slug, character_name, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                ("aria-utc1", "aria", "Aria", naive_iso, naive_iso),
+            )
         response = await self.client.get("/api/threads")
         self.assertEqual(response.status_code, 200)
         thread = response.json()[0]

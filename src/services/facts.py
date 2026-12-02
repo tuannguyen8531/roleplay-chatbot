@@ -1,70 +1,53 @@
-"""
-Facts Store — MongoDB-backed long-term memory for cross-session facts.
+"""Facts Store — SQLite-backed long-term memory for cross-session facts."""
 
-Stores extracted facts (user preferences, plot points, character knowledge)
-in a dedicated MongoDB collection, separate from checkpoints.
-"""
+from datetime import UTC, datetime
 
-from pymongo import MongoClient
-from pymongo.collection import Collection
-
-from src.config import config
+from src.services.database import Database
 
 
-def _get_collection(client: MongoClient) -> Collection:
-    """Get the facts collection."""
-    db = client[config.mongodb_db_name]
-    return db["user_facts"]
-
-
-def _fact_query(character_name: str, user_id: str, character_slug: str) -> dict[str, str]:
-    query = {"user_id": user_id}
+def _fact_scope(character_name: str, character_slug: str) -> tuple[str, str]:
     if character_slug:
-        query["character_slug"] = character_slug
-    else:
-        query["character_name"] = character_name.lower()
-    return query
+        return character_slug, ""
+    return "", character_name.lower()
 
 
-def load_facts(client: MongoClient, character_name: str, user_id: str = "default", *, character_slug: str = "") -> list[str]:
-    """
-    Load long-term facts from MongoDB for a specific user + character pair.
-
-    Args:
-        client: MongoDB client
-        character_name: Name used by legacy records
-        character_slug: Stable slug for newly created or seeded characters
-        user_id: User identifier (for multi-user support later)
-
-    Returns:
-        List of fact strings
-    """
-    collection = _get_collection(client)
-    doc = collection.find_one(_fact_query(character_name, user_id, character_slug))
-    if doc:
-        return doc.get("facts", [])
-    return []
+def load_facts(db: Database, character_name: str, user_id: str = "default", *, character_slug: str = "") -> list[str]:
+    """Load long-term facts for a specific user + character pair."""
+    slug_key, name_key = _fact_scope(character_name, character_slug)
+    with db.read() as conn:
+        rows = conn.execute(
+            """
+            SELECT fact FROM user_facts
+            WHERE user_id = ? AND character_slug = ? AND character_name = ?
+            ORDER BY id ASC
+            """,
+            (user_id, slug_key, name_key),
+        ).fetchall()
+    return [str(row["fact"]) for row in rows]
 
 
-def save_facts(client: MongoClient, facts: list[str], character_name: str, user_id: str = "default", *, character_slug: str = ""):
-    """
-    Save/update long-term facts to MongoDB.
-
-    Uses upsert — creates document if it doesn't exist, updates if it does.
-    Uses atomic $addToSet to avoid race conditions between background threads.
-    """
-    collection = _get_collection(client)
-
-    # Filter out empty strings
-    stripped_facts = [f.strip() for f in facts if f.strip()]
+def save_facts(
+    db: Database,
+    facts: list[str],
+    character_name: str,
+    user_id: str = "default",
+    *,
+    character_slug: str = "",
+) -> list[str]:
+    """Save/deduplicate long-term facts atomically via SQL UNIQUE constraint."""
+    stripped_facts = [fact.strip() for fact in facts if fact.strip()]
     if not stripped_facts:
         return []
 
-    collection.update_one(
-        _fact_query(character_name, user_id, character_slug),
-        {"$addToSet": {"facts": {"$each": stripped_facts}}},
-        upsert=True,
-    )
+    slug_key, name_key = _fact_scope(character_name, character_slug)
+    now = datetime.now(UTC).isoformat()
+    with db.transaction() as conn:
+        conn.executemany(
+            """
+            INSERT OR IGNORE INTO user_facts (user_id, character_slug, character_name, fact, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            [(user_id, slug_key, name_key, fact, now) for fact in stripped_facts],
+        )
 
-    # Return updated list
-    return load_facts(client, character_name, user_id, character_slug=character_slug)
+    return load_facts(db, character_name, user_id, character_slug=character_slug)

@@ -1,28 +1,23 @@
-"""MongoDB character lookup, management, and one-time seed loading."""
+"""SQLite character lookup, management, and one-time seed loading."""
 
 import json
 import re
 import secrets
+import sqlite3
 from dataclasses import replace
 from datetime import UTC, datetime
 from string import ascii_lowercase, digits
-from typing import Any
-
-from pymongo import MongoClient, ReturnDocument
-from pymongo.collection import Collection
-from pymongo.errors import DuplicateKeyError
-from qdrant_client import QdrantClient
 
 from src.models.character import Character
 from src.paths import CHARACTER_SEED_PATH
+from src.services.database import Database
 from src.services.purge import purge_character
 from src.utils.locks import character_activity
 
 _CHARACTER_FIELDS = {"slug", "name", "persona", "background", "greeting", "traits", "speech_style", "generated_slug"}
-_ACTIVE = {"is_active": {"$ne": False}}
-_SEED_MARKER = {"_id": "character_seed"}
+_SEED_KEY = "character_seed"
 _SLUG_ALPHABET = ascii_lowercase + digits
-_collection: Collection[dict[str, Any]] | None = None
+_db: Database | None = None
 
 
 class CharacterPurgeError(RuntimeError):
@@ -39,8 +34,23 @@ def _character_from_mapping(data: dict, slug: str = "") -> Character:
     return Character(**values)
 
 
+def _character_from_row(row: sqlite3.Row) -> Character:
+    traits_raw = row["traits"]
+    traits = json.loads(traits_raw) if isinstance(traits_raw, str) else list(traits_raw or [])
+    return Character(
+        slug=str(row["slug"]),
+        name=str(row["name"]),
+        persona=str(row["persona"]),
+        background=str(row["background"]),
+        greeting=str(row["greeting"]),
+        traits=traits,
+        speech_style=str(row["speech_style"] or ""),
+        generated_slug=bool(row["generated_slug"]),
+    )
+
+
 def _character_document(character: Character) -> dict:
-    now = datetime.now(UTC)
+    now = datetime.now(UTC).isoformat()
     return {
         "slug": character.slug,
         "name": character.name,
@@ -66,55 +76,74 @@ def _load_seed_documents() -> list[dict]:
     ]
 
 
-def initialize_character_store(mongo_client: MongoClient, db_name: str) -> None:
-    """Resume a pending seed or initialize a new collection once."""
+def _insert_character_row(conn: sqlite3.Connection, doc: dict, *, ignore_existing: bool = False) -> None:
+    verb = "INSERT OR IGNORE" if ignore_existing else "INSERT"
+    conn.execute(
+        f"""
+        {verb} INTO characters (
+            slug, name, persona, background, greeting, traits,
+            speech_style, generated_slug, is_active, version, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            doc["slug"],
+            doc["name"],
+            doc["persona"],
+            doc["background"],
+            doc["greeting"],
+            json.dumps(doc["traits"], ensure_ascii=False),
+            doc["speech_style"],
+            int(bool(doc["generated_slug"])),
+            int(bool(doc["is_active"])),
+            int(doc["version"]),
+            doc["created_at"],
+            doc["updated_at"],
+        ),
+    )
+
+
+def initialize_character_store(db: Database) -> None:
+    """Initialize the character table and seed default profiles once atomically."""
     with character_activity():
-        _initialize_character_store(mongo_client, db_name)
+        _initialize_character_store(db)
 
 
-def _initialize_character_store(mongo_client: MongoClient, db_name: str) -> None:
-    db = mongo_client[db_name]
-    collection = db["characters"]
-    metadata = db["app_metadata"]
-    marker = metadata.find_one(_SEED_MARKER)
-    if marker is None:
-        exists = "characters" in db.list_collection_names(filter={"name": "characters"})
-        pending = [] if exists else _load_seed_documents()
-        # Store the seed in Mongo before writing any characters so interrupted runs can resume there.
-        try:
-            marker = metadata.find_one_and_update(
-                _SEED_MARKER,
-                {"$setOnInsert": {"pending": pending}},
-                upsert=True,
-                return_document=ReturnDocument.AFTER,
+def _initialize_character_store(db: Database) -> None:
+    with db.transaction() as conn:
+        seeded = conn.execute("SELECT 1 FROM app_metadata WHERE key = ?", (_SEED_KEY,)).fetchone()
+        if seeded is None:
+            has_rows = conn.execute("SELECT 1 FROM characters LIMIT 1").fetchone() is not None
+            if not has_rows:
+                for doc in _load_seed_documents():
+                    _insert_character_row(conn, doc, ignore_existing=True)
+            conn.execute(
+                "INSERT OR IGNORE INTO app_metadata (key, value) VALUES (?, ?)",
+                (_SEED_KEY, json.dumps({"seeded": True})),
             )
-        except DuplicateKeyError:
-            marker = metadata.find_one(_SEED_MARKER)
-        assert marker is not None
 
-    collection.create_index("slug", unique=True)
-    collection.create_index([("is_active", 1), ("slug", 1)])
-    if "pending" in marker:
-        for entry in marker["pending"]:
-            fields = {name: value for name, value in entry.items() if name != "slug"}
-            collection.update_one({"slug": entry["slug"]}, {"$setOnInsert": fields}, upsert=True)
-        metadata.update_one(_SEED_MARKER, {"$unset": {"pending": ""}})
+    global _db
+    _db = db
 
-    global _collection
-    _collection = collection
+
+def _store() -> Database:
+    if _db is None:
+        raise RuntimeError("Character store has not been initialized")
+    return _db
 
 
 def get_character(name: str, *, by_slug: bool = False) -> Character | None:
     """Look up an active character by slug or display name."""
-    collection = _collection
-    if collection is None:
+    db = _db
+    if db is None:
         return None
     normalized = name.strip().lower()
-    candidates = (normalized,) if by_slug else dict.fromkeys((normalized, _default_slug(normalized)))
-    for slug in candidates:
-        doc = collection.find_one({"slug": slug})
-        if doc is not None:
-            return _character_from_mapping(doc) if doc.get("is_active") is not False else None
+    candidates = (normalized,) if by_slug else tuple(dict.fromkeys((normalized, _default_slug(normalized))))
+    with db.read() as conn:
+        for slug in candidates:
+            row = conn.execute("SELECT * FROM characters WHERE slug = ?", (slug,)).fetchone()
+            if row is not None:
+                return _character_from_row(row) if bool(row["is_active"]) else None
 
     for character in list_characters():
         if character.slug == normalized or (not by_slug and character.name.lower() == normalized):
@@ -123,50 +152,52 @@ def get_character(name: str, *, by_slug: bool = False) -> Character | None:
 
 
 def list_characters() -> list[Character]:
-    collection = _collection
-    if collection is None:
+    db = _db
+    if db is None:
         return []
-    return sorted((_character_from_mapping(doc) for doc in collection.find(_ACTIVE)), key=lambda character: character.slug)
-
-
-def _store() -> Collection[dict[str, Any]]:
-    if _collection is None:
-        raise RuntimeError("Character store has not been initialized")
-    return _collection
+    with db.read() as conn:
+        rows = conn.execute("SELECT * FROM characters WHERE is_active != 0 ORDER BY slug ASC").fetchall()
+    return [_character_from_row(row) for row in rows]
 
 
 def create_character(character: Character) -> Character:
-    collection = _store()
+    db = _store()
     for _ in range(10):
         slug = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(7))
         created = replace(character, slug=slug, generated_slug=True)
         try:
-            collection.insert_one(_character_document(created))
-        except DuplicateKeyError:
+            with db.transaction() as conn:
+                _insert_character_row(conn, _character_document(created))
+        except sqlite3.IntegrityError:
             continue
         return created
     raise RuntimeError("Unable to allocate a unique character slug")
 
 
-def delete_character(slug: str, qdrant_client: QdrantClient | None = None) -> bool:
+def delete_character(slug: str) -> bool:
     """Erase the profile and its associated data, retrying from an inactive profile if needed."""
-    collection = _store()
+    db = _store()
     normalized = slug.strip().lower()
     with character_activity(exclusive=True):
-        profile = collection.find_one({"slug": normalized})
-        if profile is None:
-            profile = next(
-                (doc for doc in collection.find({"slug": {"$in": [None, ""]}}) if _default_slug(doc["name"]) == normalized),
-                None,
-            )
-        if profile is None:
+        with db.read() as conn:
+            row = conn.execute("SELECT * FROM characters WHERE slug = ?", (normalized,)).fetchone()
+            if row is None:
+                candidates = conn.execute("SELECT * FROM characters WHERE slug = ''").fetchall()
+                row = next((r for r in candidates if _default_slug(str(r["name"])) == normalized), None)
+        if row is None:
             return False
 
-        identity = {"_id": profile["_id"]}
+        character = _character_from_row(row)
+        target_slug = str(row["slug"])
         try:
-            collection.update_one(identity, {"$set": {"is_active": False, "updated_at": datetime.now(UTC)}})
-            purge_character(collection.database, _character_from_mapping(profile, slug=normalized), profile, qdrant_client)
-            collection.delete_one(identity)
+            with db.transaction() as conn:
+                conn.execute(
+                    "UPDATE characters SET is_active = 0, updated_at = ? WHERE slug = ?",
+                    (datetime.now(UTC).isoformat(), target_slug),
+                )
+            purge_character(db, character)
+            with db.transaction() as conn:
+                conn.execute("DELETE FROM characters WHERE slug = ?", (target_slug,))
         except Exception as error:
             raise CharacterPurgeError(f"Deletion of {normalized} is incomplete. Retry with the same slug.") from error
         return True

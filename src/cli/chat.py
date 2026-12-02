@@ -14,18 +14,18 @@ from dataclasses import fields
 from pathlib import Path
 
 import httpx
-from langgraph.checkpoint.mongodb import MongoDBSaver
-from pymongo import MongoClient
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from src.application.chat import get_graph_state, get_thread_character, run_chat_turn
 from src.application.runtime import (
-    connect_mongo,
-    connect_qdrant,
+    connect_database,
     setup_background_executor,
+    shutdown_background_executor,
 )
 from src.config import config, ensure_settings_file
 from src.models.character import Character, CharacterInput
 from src.services.characters import CharacterPurgeError, create_character, delete_character, get_character, list_characters
+from src.services.database import Database
 from src.services.threads import (
     delete_thread as delete_thread_records,
 )
@@ -121,15 +121,13 @@ def _display_value(name: str, value) -> str:
 
 
 def print_effective_config():
-    """Print the current effective config, including derived URLs/models."""
+    """Print the current effective config, including derived models."""
     print(f"{BOLD}Effective config:{RESET}")
     for field in fields(config):
         value = getattr(config, field.name)
         print(f"{field.name}: {_display_value(field.name, value)}")
     print(f"active_model: {config.active_model}")
     print(f"utility_model: {config.utility_model}")
-    print(f"mongodb_uri: mongodb://{config.mongodb_user}:<hidden>@{config.mongodb_host}:{config.mongodb_port}")
-    print(f"qdrant_url: {config.qdrant_url}")
 
 
 def print_character_list():
@@ -240,7 +238,7 @@ def print_character_greeting(character: Character):
     print(f"{DIM}Commands: 'quit' to exit · 'switch' to change character · 'clear' to start new thread{RESET}\n")
 
 
-def select_thread(character: Character, mongo_client: MongoClient, qdrant_client=None) -> str | None:
+def select_thread(character: Character, db: Database) -> str | None:
     """
     Let user choose to resume an existing thread, start a new one, or delete one.
 
@@ -248,7 +246,7 @@ def select_thread(character: Character, mongo_client: MongoClient, qdrant_client
     """
     while True:
         # Find distinct thread_ids that match this character
-        threads = find_recent_threads(character, mongo_client, limit=10)
+        threads = find_recent_threads(character, db, limit=10)
 
         if not threads:
             return None  # No existing threads, start new
@@ -277,8 +275,8 @@ def select_thread(character: Character, mongo_client: MongoClient, qdrant_client
             if is_delete:
                 if 1 <= idx <= len(threads):
                     target_thread = threads[idx - 1]["_id"]
-                    result = delete_thread_records(target_thread, mongo_client, qdrant_client)
-                    print(f"Deleted session {target_thread}: {result['mongo_records_deleted']} MongoDB records")
+                    result = delete_thread_records(target_thread, db)
+                    print(f"Deleted session {target_thread}: {result['records_deleted']} records")
                     # Loop will re-query and re-display updated list
                     continue
                 else:
@@ -296,16 +294,15 @@ def select_thread(character: Character, mongo_client: MongoClient, qdrant_client
 
 def run_chat(
     character: Character,
-    checkpointer: MongoDBSaver,
+    checkpointer: BaseCheckpointSaver,
     thread_id: str,
     bg_executor: ThreadPoolExecutor | None = None,
-    qdrant_client=None,
-    mongo_client: MongoClient | None = None,
+    db: Database | None = None,
 ):
     """
     Main chat loop for a single character session.
 
-    Uses LangGraph with MongoDB checkpointer for persistent conversations.
+    Uses LangGraph with SQLite checkpointer for persistent conversations.
     """
     # Check if resuming — load existing state
     existing_state = get_graph_state(thread_id, checkpointer)
@@ -348,7 +345,7 @@ def run_chat(
         elif user_input.lower() == "switch":
             return "switch"
         elif user_input.lower() == "clear":
-            # Start a new thread (old one remains in MongoDB)
+            # Start a new thread (old one remains in SQLite)
             thread_id = make_thread_id(character)
             print(f"{DIM}New conversation started.{RESET}")
             print(f"{DIM}Thread: {thread_id}{RESET}\n")
@@ -367,8 +364,8 @@ def run_chat(
                     checkpointer=checkpointer,
                     bg_executor=bg_executor,
                 )
-                if mongo_client is not None:
-                    touch_thread_document(mongo_client, character, thread_id, result=result)
+                if db is not None:
+                    touch_thread_document(db, character, thread_id, result=result)
 
             # Extract AI response from result
             ai_message = result["messages"][-1]
@@ -433,14 +430,13 @@ def validate_llm_provider():
 
 def run_single_cli_session(
     args: argparse.Namespace,
-    mongo_client: MongoClient,
-    checkpointer: MongoDBSaver,
+    db: Database,
+    checkpointer: BaseCheckpointSaver,
     bg_executor: ThreadPoolExecutor,
-    qdrant_client=None,
 ):
     """Run a non-interactive startup selection from --new/--resume/--thread."""
     if args.thread:
-        character = get_thread_character(args.thread, checkpointer, mongo_client)
+        character = get_thread_character(args.thread, checkpointer, db)
         if character is None:
             print(f"{RED}Cannot resolve character for thread: {args.thread}{RESET}")
             sys.exit(1)
@@ -452,13 +448,10 @@ def run_single_cli_session(
             print(f"{RED}Unknown character: {slug}{RESET}")
             sys.exit(1)
 
-        if args.new:
-            thread_id = make_thread_id(character)
-        else:
-            thread_id = get_latest_thread(character, mongo_client) or make_thread_id(character)
+        thread_id = make_thread_id(character) if args.new else get_latest_thread(character, db) or make_thread_id(character)
 
     print(f"\n{GREEN}✓ Playing as {BOLD}{character.name}{RESET}")
-    run_chat(character, checkpointer, thread_id, bg_executor, qdrant_client, mongo_client)
+    run_chat(character, checkpointer, thread_id, bg_executor, db)
 
 
 def _manage_character(args: argparse.Namespace) -> None:
@@ -470,7 +463,7 @@ def _manage_character(args: argparse.Namespace) -> None:
         except (OSError, ValueError) as error:
             raise SystemExit(str(error)) from error
 
-    mongo_client, _ = connect_mongo()
+    db, _ = connect_database()
     try:
         if character is not None:
             created = create_character(character)
@@ -482,7 +475,7 @@ def _manage_character(args: argparse.Namespace) -> None:
     except CharacterPurgeError as error:
         raise SystemExit(str(error)) from error
     finally:
-        mongo_client.close()
+        db.close()
 
 
 def main():
@@ -502,48 +495,48 @@ def main():
     if not args.list:
         validate_llm_provider()
 
-    mongo_client, checkpointer = connect_mongo()
-
-    if args.list:
-        print_character_list()
-        return
-
+    db, checkpointer = connect_database()
+    bg_executor = None
     try:
-        qdrant_client = connect_qdrant()
-    except Exception as exc:
-        qdrant_client = None
-        print(f"{YELLOW}Qdrant unavailable ({exc}). Conversation archive disabled.{RESET}")
+        if args.list:
+            print_character_list()
+            return
 
-    print()
+        if not db.vec_enabled:
+            print(f"{YELLOW}sqlite-vec unavailable. Conversation archive disabled.{RESET}")
 
-    bg_executor = setup_background_executor()
+        print()
 
-    if args.new or args.resume or args.thread:
-        run_single_cli_session(
-            args,
-            mongo_client,
-            checkpointer,
-            bg_executor,
-            qdrant_client=qdrant_client,
-        )
-        return
+        bg_executor = setup_background_executor(register_atexit=False)
 
-    # Main loop: select character → chat → repeat
-    while True:
-        character = select_character()
-        print(f"\n{GREEN}✓ Playing as {BOLD}{character.name}{RESET}")
+        if args.new or args.resume or args.thread:
+            run_single_cli_session(
+                args,
+                db,
+                checkpointer,
+                bg_executor,
+            )
+            return
 
-        # Let user resume existing thread or start new
-        existing_thread = select_thread(character, mongo_client, qdrant_client=qdrant_client)
-        thread_id = existing_thread or make_thread_id(character)
+        # Main loop: select character → chat → repeat
+        while True:
+            character = select_character()
+            print(f"\n{GREEN}✓ Playing as {BOLD}{character.name}{RESET}")
 
-        result = run_chat(character, checkpointer, thread_id, bg_executor, qdrant_client, mongo_client)
+            # Let user resume existing thread or start new
+            existing_thread = select_thread(character, db)
+            thread_id = existing_thread or make_thread_id(character)
 
-        if result == "quit":
-            break
-        # result == "switch" → loop back to character selection
+            result = run_chat(character, checkpointer, thread_id, bg_executor, db)
 
-    print(f"\n{MAGENTA}{BOLD}Thanks for playing! 🎭{RESET}\n")
+            if result == "quit":
+                break
+            # result == "switch" → loop back to character selection
+
+        print(f"\n{MAGENTA}{BOLD}Thanks for playing! 🎭{RESET}\n")
+    finally:
+        shutdown_background_executor(bg_executor)
+        db.close()
 
 
 if __name__ == "__main__":

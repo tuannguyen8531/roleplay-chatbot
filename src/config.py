@@ -12,25 +12,20 @@ from tempfile import NamedTemporaryFile
 
 from dotenv import load_dotenv
 
-from src.paths import PROJECT_ROOT, SETTINGS_PATH
+from src.paths import DATABASE_PATH, PROJECT_ROOT, SETTINGS_PATH
 from src.utils.enums import Provider
 
 # Load .env file into os.environ before reading config
 # interpolate=True enables ${VAR} variable expansion within .env
 load_dotenv(PROJECT_ROOT / ".env", interpolate=True)
 
-SECRET_FIELDS = frozenset({"gemini_api_key", "openai_api_key", "mongodb_password"})
+SECRET_FIELDS = frozenset({"gemini_api_key", "openai_api_key"})
 ENV_ONLY_FIELDS = SECRET_FIELDS | {
     "api_host",
     "api_port",
     "ollama_base_url",
     "openai_base_url",
-    "mongodb_user",
-    "mongodb_host",
-    "mongodb_port",
-    "mongodb_db_name",
-    "qdrant_host",
-    "qdrant_port",
+    "database_path",
 }
 
 
@@ -95,26 +90,8 @@ class Config:
             return self.openai_utility_model or self.openai_model
         return self.ollama_utility_model or self.ollama_model
 
-    # MongoDB settings
-    mongodb_user: str = "chatbot"
-    mongodb_password: str = "chatbot"
-    mongodb_host: str = "localhost"
-    mongodb_port: int = 27017
-    mongodb_db_name: str = "chatbot"
-
-    @property
-    def mongodb_uri(self) -> str:
-        """Build MongoDB URI from individual components."""
-        return f"mongodb://{self.mongodb_user}:{self.mongodb_password}@{self.mongodb_host}:{self.mongodb_port}"
-
-    # Qdrant settings
-    qdrant_host: str = "localhost"
-    qdrant_port: int = 6333
-
-    @property
-    def qdrant_url(self) -> str:
-        """Build Qdrant URL."""
-        return f"http://{self.qdrant_host}:{self.qdrant_port}"
+    # Database settings (SQLite unified storage)
+    database_path: str = str(DATABASE_PATH)
 
     # Chat settings
     max_history_messages: int = 20  # Keep last N messages before trimming

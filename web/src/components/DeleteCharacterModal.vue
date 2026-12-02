@@ -87,7 +87,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
                 All conversations and checkpoints
               </template>
             </li>
-            <li>Long-term memory facts and Qdrant archive vectors</li>
+            <li>Long-term memory facts and conversation archive vectors</li>
             <li>Character profile</li>
           </ul>
           <p class="text-xs text-fg-muted">AI logs are retained.</p>

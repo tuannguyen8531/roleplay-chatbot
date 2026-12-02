@@ -27,7 +27,7 @@ class RoleplayState(MessagesState):
     long_term_facts: list[str]  # Facts loaded from DB for this user
 
     # RAG
-    retrieved_context: str  # Relevant past conversation snippets from Qdrant
+    retrieved_context: str  # Relevant past conversation snippets from vector archive
 
     # Counters
     turn_count: int  # Track turns for diary trigger

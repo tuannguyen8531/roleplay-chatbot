@@ -10,18 +10,19 @@ from langchain_core.messages import HumanMessage
 from src.config import config
 from src.models.state import RoleplayState
 from src.prompts import load_prompt
+from src.services.database import Database
 from src.services.facts import load_facts, save_facts
 from src.services.llm import get_llm
 from src.utils.helpers import message_content_to_text
 
-# Module-level mongo_client — set by main.py at startup
-_mongo_client = None
+# Module-level database — set at startup
+_db: Database | None = None
 
 
-def set_mongo_client(client):
-    """Set the MongoDB client for facts saving. Called once at startup."""
-    global _mongo_client
-    _mongo_client = client
+def set_database(db: Database | None) -> None:
+    """Set the shared database for facts saving. Called once at startup."""
+    global _db
+    _db = db
 
 
 def _get_extraction_llm():
@@ -43,13 +44,13 @@ def should_run_diary(state: RoleplayState) -> str:
 
 def diary_node(state: RoleplayState) -> dict:
     """
-    Extract facts from recent conversation and save to MongoDB.
+    Extract facts from recent conversation and save to SQLite.
 
     Reads recent messages and uses LLM to identify important facts
     about the user (preferences, decisions, relationships, etc.)
     Passes existing facts to LLM to avoid duplicates.
     """
-    if _mongo_client is None:
+    if _db is None:
         return {}
 
     messages = state["messages"]
@@ -61,7 +62,7 @@ def diary_node(state: RoleplayState) -> dict:
     # Reload freshest facts from DB to avoid duplicates from concurrent/background runs
     character_slug = state.get("character_slug", "") if state.get("generated_slug") else ""
     existing_facts = load_facts(
-        _mongo_client,
+        _db,
         character_name=state["character_name"],
         character_slug=character_slug,
     )
@@ -121,9 +122,9 @@ def diary_node(state: RoleplayState) -> dict:
     if not new_facts:
         return {}
 
-    # Save to MongoDB
+    # Save to SQLite
     save_facts(
-        _mongo_client,
+        _db,
         facts=new_facts,
         character_name=character_name,
         character_slug=character_slug,

@@ -2,8 +2,8 @@
 Entry Node — Prepares context before calling the LLM.
 
 Responsibilities:
-1. Load long-term facts from MongoDB
-2. Search conversation archive (Qdrant) for relevant past context
+1. Load long-term facts from SQLite
+2. Search conversation archive (SQLite + sqlite-vec) for relevant past context
 3. Summarize old messages when conversation exceeds threshold
 4. Trim message history to stay within context window
 """
@@ -23,29 +23,23 @@ from src.services.archive import (
     search_archive,
 )
 from src.services.characters import get_character
+from src.services.database import Database
 from src.services.facts import load_facts
 from src.services.llm import get_llm
 from src.services.logger import log_ai_call, log_error
 from src.utils.helpers import message_content_to_text
 from src.utils.locks import character_activity
 
-# Module-level clients — set by main.py at startup
-_mongo_client = None
-_qdrant_client = None
+# Module-level database & executor — set at startup
+_db: Database | None = None
 _bg_executor = None
 _archive_logger = logging.getLogger("archive")
 
 
-def set_mongo_client(client):
-    """Set the MongoDB client for facts loading. Called once at startup."""
-    global _mongo_client
-    _mongo_client = client
-
-
-def set_qdrant_client(client):
-    """Set the Qdrant client for conversation archive search. Called once at startup."""
-    global _qdrant_client
-    _qdrant_client = client
+def set_database(db: Database | None) -> None:
+    """Set the shared database for facts and conversation archive. Called once at startup."""
+    global _db
+    _db = db
 
 
 def set_bg_executor(executor):
@@ -54,10 +48,10 @@ def set_bg_executor(executor):
     _bg_executor = executor
 
 
-def _safe_index_batch(client, messages, character_name, thread_id, character_slug):
+def _safe_index_batch(db: Database, messages, character_name, thread_id, character_slug):
     """Safely index a batch of conversation messages in a background task."""
     try:
-        index_batch(client, messages, character_name, thread_id, character_slug=character_slug)
+        index_batch(db, messages, character_name, thread_id, character_slug=character_slug)
     except Exception as error:
         log_error(
             "Background archive indexing failed",
@@ -69,10 +63,10 @@ def _safe_index_batch(client, messages, character_name, thread_id, character_slu
         _archive_logger.exception("Unexpected background archive indexing failure")
 
 
-def _index_background(client, messages, character_name, thread_id, character_slug):
+def _index_background(db: Database, messages, character_name, thread_id, character_slug):
     with character_activity():
         if get_character(character_slug, by_slug=True) is not None:
-            _safe_index_batch(client, messages, character_name, thread_id, character_slug)
+            _safe_index_batch(db, messages, character_name, thread_id, character_slug)
 
 
 # ── Embedding-based RAG Intent Classifier ────────────────────────────────────
@@ -200,7 +194,7 @@ def entry_node(state: RoleplayState) -> dict:
     """
     Prepare context before calling the LLM.
 
-    1. Loads long-term facts from MongoDB
+    1. Loads long-term facts from SQLite
     2. Searches conversation archive for relevant past context
     3. If messages exceed threshold: summarize old ones, then trim
     4. Increments turn counter
@@ -214,9 +208,9 @@ def entry_node(state: RoleplayState) -> dict:
     character_slug = state.get("character_slug", "")
 
     # 1. Load long-term facts
-    if _mongo_client is not None:
+    if _db is not None:
         facts = load_facts(
-            _mongo_client,
+            _db,
             character_name=state["character_name"],
             character_slug=state.get("character_slug", "") if state.get("generated_slug") else "",
         )
@@ -224,7 +218,7 @@ def entry_node(state: RoleplayState) -> dict:
 
     # 2. Search conversation archive for relevant past exchanges
     retrieved_context = ""
-    if _qdrant_client is not None and messages:
+    if _db is not None and _db.vec_enabled and messages:
         # Use the latest user message as query
         latest_user_msg = None
         for msg in reversed(messages):
@@ -242,7 +236,7 @@ def entry_node(state: RoleplayState) -> dict:
 
         if needs_rag and latest_user_msg is not None:
             results = search_archive(
-                _qdrant_client,
+                _db,
                 query=latest_user_msg,
                 character_name=state["character_name"],
                 thread_id=thread_id,
@@ -275,19 +269,19 @@ def entry_node(state: RoleplayState) -> dict:
         trim_cutoff = _get_trim_cutoff(messages, keep_count)
         messages_to_remove = messages[:trim_cutoff]
 
-        # Index batch into Qdrant before removing (one vector for all exchanges)
-        if _qdrant_client is not None and messages_to_remove:
+        # Index batch into SQLite archive before removing (one vector for all exchanges)
+        if _db is not None and _db.vec_enabled and messages_to_remove:
             if _bg_executor is not None:
                 _bg_executor.submit(
                     _index_background,
-                    _qdrant_client,
+                    _db,
                     messages_to_remove,
                     state["character_name"],
                     thread_id,
                     character_slug,
                 )
             else:
-                _safe_index_batch(_qdrant_client, messages_to_remove, state["character_name"], thread_id, character_slug)
+                _safe_index_batch(_db, messages_to_remove, state["character_name"], thread_id, character_slug)
 
         # Generate summary from old messages
         if messages_to_remove:

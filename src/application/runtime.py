@@ -3,12 +3,13 @@
 import atexit
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import fields
+from pathlib import Path
 
-from langgraph.checkpoint.mongodb import MongoDBSaver
-from pymongo import MongoClient
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 from src.config import SECRET_FIELDS, config
 from src.services.characters import initialize_character_store
+from src.services.database import Database
 
 
 def public_config() -> dict:
@@ -23,37 +24,21 @@ def public_config() -> dict:
             data[name] = value
     data["active_model"] = config.active_model
     data["utility_model"] = config.utility_model
-    data["qdrant_url"] = config.qdrant_url
     return data
 
 
-def connect_mongo() -> tuple[MongoClient, MongoDBSaver]:
-    """Connect MongoDB, initialize shared node clients, and load characters."""
-    mongo_client = MongoClient(config.mongodb_uri)
-    mongo_client.admin.command("ping")
-    checkpointer = MongoDBSaver(mongo_client, db_name=config.mongodb_db_name)
+def connect_database(path: Path | str | None = None) -> tuple[Database, SqliteSaver]:
+    """Open the unified SQLite database, bind graph nodes, and initialize characters."""
+    db = Database(path)
 
-    from src.graph.nodes.diary import set_mongo_client as diary_set_mongo
-    from src.graph.nodes.entry import set_mongo_client as entry_set_mongo
+    from src.graph.nodes.diary import set_database as diary_set_database
+    from src.graph.nodes.entry import set_database as entry_set_database
 
-    entry_set_mongo(mongo_client)
-    diary_set_mongo(mongo_client)
-    initialize_character_store(mongo_client, db_name=config.mongodb_db_name)
+    entry_set_database(db)
+    diary_set_database(db)
+    initialize_character_store(db)
 
-    return mongo_client, checkpointer
-
-
-def connect_qdrant():
-    """Connect Qdrant if available and share the client with graph nodes."""
-    from qdrant_client import QdrantClient
-
-    qdrant_client = QdrantClient(url=config.qdrant_url, timeout=5)
-    qdrant_client.get_collections()
-
-    from src.graph.nodes.entry import set_qdrant_client
-
-    set_qdrant_client(qdrant_client)
-    return qdrant_client
+    return db, db.checkpointer
 
 
 def setup_background_executor(register_atexit: bool = True) -> ThreadPoolExecutor:
@@ -70,7 +55,7 @@ def setup_background_executor(register_atexit: bool = True) -> ThreadPoolExecuto
     return bg_executor
 
 
-def shutdown_background_executor(bg_executor: ThreadPoolExecutor | None):
+def shutdown_background_executor(bg_executor: ThreadPoolExecutor | None) -> None:
     """Shutdown a background executor if present."""
     if bg_executor is not None:
         bg_executor.shutdown(wait=True)

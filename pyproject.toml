@@ -15,13 +15,12 @@ dependencies = [
     "httpx",
     "langchain-core",
     "langgraph",
-    "langgraph-checkpoint-mongodb",
+    "langgraph-checkpoint-sqlite",
     "portalocker",
     "pydantic",
-    "pymongo",
     "python-dotenv",
     "pyyaml",
-    "qdrant-client",
+    "sqlite-vec",
     "uvicorn",
 ]
 

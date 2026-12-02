@@ -34,9 +34,9 @@ def add_character(payload: CharacterInput, request: Request):
 
 @router.delete("/characters/{slug}", status_code=204)
 def remove_character(slug: str, request: Request) -> Response:
-    runtime = _runtime(request)
+    _runtime(request)
     try:
-        deleted = delete_character(slug, runtime.qdrant_client)
+        deleted = delete_character(slug)
     except CharacterPurgeError as error:
         raise HTTPException(status_code=503, detail=str(error)) from error
     if not deleted:

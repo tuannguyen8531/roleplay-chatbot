@@ -9,8 +9,7 @@ def test_settings_seed_once_and_keep_deployment_config_in_the_environment(tmp_pa
     path = tmp_path / "runtime" / "settings.json"
     monkeypatch.setenv("OLLAMA_MODEL", "first-model")
     monkeypatch.setenv("OPENAI_API_KEY", "first-key")
-    monkeypatch.setenv("MONGODB_PASSWORD", "local-password")
-    monkeypatch.setenv("MONGODB_DB_NAME", "env-database")
+    monkeypatch.setenv("DATABASE_PATH", "/tmp/env-chatbot.db")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://first.example/v1")
     monkeypatch.setenv("API_PORT", "8090")
     settings = Config.load(path)
@@ -33,8 +32,7 @@ def test_settings_seed_once_and_keep_deployment_config_in_the_environment(tmp_pa
     loaded = Config.load(path)
     assert loaded.ollama_model == "saved-model"
     assert loaded.openai_api_key == "new-key"
-    assert loaded.mongodb_password == "local-password"
-    assert loaded.mongodb_db_name == "env-database"
+    assert loaded.database_path == "/tmp/env-chatbot.db"
     assert loaded.openai_base_url == "https://updated.example/v1"
     assert loaded.api_port == 8091
 

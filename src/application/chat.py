@@ -6,14 +6,14 @@ from typing import cast
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from pymongo import MongoClient
 
-from src.config import config
 from src.graph.builder import build_graph
 from src.graph.nodes.diary import diary_node, should_run_diary
 from src.models.character import Character
 from src.models.state import RoleplayState
 from src.services.characters import get_character
+from src.services.database import Database
+from src.services.threads import get_thread_document
 from src.utils.helpers import message_content_to_text
 from src.utils.locks import character_activity
 
@@ -25,12 +25,10 @@ def get_graph_state(thread_id: str, checkpointer: BaseCheckpointSaver):
     return graph.get_state(graph_config)
 
 
-def get_thread_character(
-    thread_id: str, checkpointer: BaseCheckpointSaver, mongo_client: MongoClient | None = None
-) -> Character | None:
+def get_thread_character(thread_id: str, checkpointer: BaseCheckpointSaver, db: Database | None = None) -> Character | None:
     """Resolve the active character for a stored thread."""
-    if mongo_client is not None:
-        doc = mongo_client[config.mongodb_db_name]["threads"].find_one({"thread_id": thread_id}, {"character_slug": 1})
+    if db is not None:
+        doc = get_thread_document(db, thread_id)
         if doc and doc.get("character_slug"):
             return get_character(doc["character_slug"], by_slug=True)
     state = get_graph_state(thread_id, checkpointer)

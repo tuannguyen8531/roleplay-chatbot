@@ -7,8 +7,8 @@ from pydantic import BaseModel, Field, field_validator
 
 class HealthResponse(BaseModel):
     status: str
-    mongo: str
-    qdrant: str
+    storage: str
+    archive: str
     provider: str
 
 
@@ -76,5 +76,5 @@ class SendMessageResponse(BaseModel):
 class DeleteThreadResponse(BaseModel):
     thread_id: str
     deleted: bool
-    mongo_records_deleted: int
-    qdrant_deleted: bool
+    records_deleted: int
+    archive_deleted: bool

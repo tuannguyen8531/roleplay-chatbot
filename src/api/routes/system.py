@@ -19,8 +19,8 @@ def health(request: Request):
     runtime = _runtime(request)
     return HealthResponse(
         status="ok",
-        mongo="ok",
-        qdrant="ok" if runtime.qdrant_client is not None else "disabled",
+        storage="sqlite",
+        archive="ok" if runtime.db.vec_enabled else "disabled",
         provider=config.llm_provider,
     )
 

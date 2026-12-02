@@ -6,9 +6,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 from fastapi import FastAPI, HTTPException, Request
-from langgraph.checkpoint.mongodb import MongoDBSaver
-from pymongo import MongoClient
-from qdrant_client import QdrantClient
+from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from src.api.schemas import (
     SendMessageResponse,
@@ -20,15 +18,16 @@ from src.application.chat import (
     run_chat_turn,
 )
 from src.application.runtime import (
-    connect_mongo,
-    connect_qdrant,
+    connect_database,
     setup_background_executor,
     shutdown_background_executor,
 )
 from src.config import config, ensure_settings_file
 from src.models.character import Character
 from src.services.characters import get_character
+from src.services.database import Database
 from src.services.threads import (
+    get_thread_document,
     touch_thread_document,
 )
 from src.utils.helpers import message_content_to_text
@@ -36,10 +35,9 @@ from src.utils.helpers import message_content_to_text
 
 @dataclass
 class ApiRuntime:
-    mongo_client: MongoClient
-    checkpointer: MongoDBSaver
+    db: Database
+    checkpointer: BaseCheckpointSaver
     bg_executor: ThreadPoolExecutor
-    qdrant_client: QdrantClient | None = None
 
 
 def _preview(text: str, limit: int = 96) -> str:
@@ -105,7 +103,7 @@ def _assert_thread_belongs_to_character(
     character: Character,
 ) -> None:
     """Ensure an existing thread belongs to the requested character."""
-    doc = runtime.mongo_client[config.mongodb_db_name]["threads"].find_one({"thread_id": thread_id})
+    doc = get_thread_document(runtime.db, thread_id)
     if doc is not None:
         if doc.get("character_slug") != character.slug:
             raise HTTPException(
@@ -140,7 +138,7 @@ def _run_message_for_character(
         bg_executor=runtime.bg_executor,
     )
     touch_thread_document(
-        runtime.mongo_client,
+        runtime.db,
         character,
         thread_id,
         result=cast(dict[str, Any], result),
@@ -158,22 +156,15 @@ def _run_message_for_character(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_settings_file(config)
-    mongo_client, checkpointer = connect_mongo()
-    qdrant_client = None
-    try:
-        qdrant_client = connect_qdrant()
-    except Exception:
-        qdrant_client = None
-
+    db, checkpointer = connect_database()
     bg_executor = setup_background_executor(register_atexit=False)
     app.state.runtime = ApiRuntime(
-        mongo_client=mongo_client,
+        db=db,
         checkpointer=checkpointer,
         bg_executor=bg_executor,
-        qdrant_client=qdrant_client,
     )
     try:
         yield
     finally:
         shutdown_background_executor(bg_executor)
-        mongo_client.close()
+        db.close()

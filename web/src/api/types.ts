@@ -1,7 +1,7 @@
 export interface HealthResponse {
   status: string
-  mongo: string
-  qdrant: string
+  storage: string
+  archive: string
   provider: string
 }
 
@@ -57,6 +57,6 @@ export interface SendMessageResponse {
 export interface DeleteThreadResponse {
   thread_id: string
   deleted: boolean
-  mongo_records_deleted: number
-  qdrant_deleted: boolean
+  records_deleted: number
+  archive_deleted: boolean
 }
