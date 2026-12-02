@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { AlertCircle, Check, Loader2, Plus, X } from '@lucide/vue'
 import { CHARACTER_LIMITS, PRESET_TRAITS, countWords } from '@/api/format'
+import ArcanaSigil from '@/components/ArcanaSigil.vue'
+import GrimoireIcon from '@/components/GrimoireIcon.vue'
 import type { CreateCharacterRequest } from '@/api/types'
 
 const props = defineProps<{
@@ -18,6 +20,17 @@ const emit = defineEmits<{
 const nameInput = ref<HTMLInputElement | null>(null)
 const traitInput = ref('')
 const traits = ref<string[]>([])
+const ritualActive = ref(false)
+let ritualTimer: number | null = null
+
+const isBusy = computed(() => props.submitting || ritualActive.value)
+
+function clearRitualTimer() {
+  if (ritualTimer !== null) {
+    window.clearTimeout(ritualTimer)
+    ritualTimer = null
+  }
+}
 
 const form = reactive({
   name: '',
@@ -52,9 +65,9 @@ const hasWordOverflow = computed(
 )
 
 function counterClass(current: number, max: number): string {
-  if (current > max) return 'text-danger font-medium'
-  if (current >= Math.floor(max * 0.85)) return 'text-warn'
-  return 'text-fg-muted'
+  if (current > max) return 'font-semibold text-(--p-crimson)'
+  if (current >= Math.floor(max * 0.85)) return 'font-medium text-(--p-gold)'
+  return 'text-(--p-ink-muted)'
 }
 
 function resetForm() {
@@ -76,6 +89,8 @@ function resetForm() {
 watch(
   () => props.open,
   async (isOpen) => {
+    clearRitualTimer()
+    ritualActive.value = false
     if (!isOpen) return
     resetForm()
     await nextTick()
@@ -83,14 +98,27 @@ watch(
   },
 )
 
+watch(
+  () => props.serverError,
+  (err) => {
+    if (err) {
+      clearRitualTimer()
+      ritualActive.value = false
+    }
+  },
+)
+
 function handleKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && props.open && !props.submitting) {
+  if (event.key === 'Escape' && props.open && !isBusy.value) {
     emit('close')
   }
 }
 
 onMounted(() => window.addEventListener('keydown', handleKeydown))
-onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
+onBeforeUnmount(() => {
+  clearRitualTimer()
+  window.removeEventListener('keydown', handleKeydown)
+})
 
 function hasTrait(label: string): boolean {
   const target = label.toLowerCase()
@@ -102,7 +130,7 @@ function addTraitValue(raw: string): boolean {
   if (!cleaned) return false
   if (hasTrait(cleaned)) return false
   if (traits.value.length >= CHARACTER_LIMITS.maxTraits) {
-    fieldErrors.traits = `Maximum ${CHARACTER_LIMITS.maxTraits} traits allowed.`
+    fieldErrors.traits = `At most ${CHARACTER_LIMITS.maxTraits} hallmarks may be inscribed.`
     return false
   }
   fieldErrors.traits = ''
@@ -147,7 +175,7 @@ function removeTrait(index: number) {
 }
 
 function handleSubmit() {
-  if (props.submitting) return
+  if (isBusy.value) return
   commitTraitInput()
 
   const name = form.name.trim()
@@ -157,32 +185,32 @@ function handleSubmit() {
   const speechStyle = form.speech_style.trim()
 
   fieldErrors.name = !name
-    ? 'Name is required.'
+    ? 'A true name must be inscribed.'
     : name.length > CHARACTER_LIMITS.nameChars
-      ? `Max ${CHARACTER_LIMITS.nameChars} characters.`
+      ? `At most ${CHARACTER_LIMITS.nameChars} letters may fit upon the seal.`
       : ''
 
   fieldErrors.persona = !persona
-    ? 'Persona is required.'
+    ? 'Inscribe their soul and bearing.'
     : personaWords.value > CHARACTER_LIMITS.personaWords
-      ? `Keep persona within ${CHARACTER_LIMITS.personaWords} words.`
+      ? `Keep this passage within ${CHARACTER_LIMITS.personaWords} words.`
       : ''
 
   fieldErrors.background = !background
-    ? 'Background is required.'
+    ? 'Inscribe their origins and chronicle.'
     : backgroundWords.value > CHARACTER_LIMITS.backgroundWords
-      ? `Keep background within ${CHARACTER_LIMITS.backgroundWords} words.`
+      ? `Keep this chronicle within ${CHARACTER_LIMITS.backgroundWords} words.`
       : ''
 
   fieldErrors.greeting = !greeting
-    ? 'Opening greeting is required.'
+    ? 'Inscribe the first words they speak.'
     : greetingWords.value > CHARACTER_LIMITS.greetingWords
-      ? `Keep greeting within ${CHARACTER_LIMITS.greetingWords} words.`
+      ? `Keep their first words within ${CHARACTER_LIMITS.greetingWords} words.`
       : ''
 
   fieldErrors.speech_style =
     styleWords.value > CHARACTER_LIMITS.speechStyleWords
-      ? `Keep speech style within ${CHARACTER_LIMITS.speechStyleWords} words.`
+      ? `Keep their cadence within ${CHARACTER_LIMITS.speechStyleWords} words.`
       : ''
 
   if (
@@ -204,7 +232,12 @@ function handleSubmit() {
     ...(speechStyle ? { speech_style: speechStyle } : {}),
   }
 
-  emit('submit', payload)
+  ritualActive.value = true
+  clearRitualTimer()
+  ritualTimer = window.setTimeout(() => {
+    ritualTimer = null
+    emit('submit', payload)
+  }, 1500)
 }
 </script>
 
@@ -219,54 +252,76 @@ function handleSubmit() {
   >
     <div
       v-if="open"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
-      @click.self="!submitting && emit('close')"
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+      @click.self="!isBusy && emit('close')"
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-character-title"
-        class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl"
+        class="grimoire-parchment flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden"
       >
-        <!-- Header -->
-        <div class="flex items-center justify-between border-b border-border px-5 py-4">
+        <!-- Corner ink flourishes -->
+        <span class="pointer-events-none absolute left-3 top-3 z-20 h-3.5 w-3.5 border-l-2 border-t-2 border-(--p-corner)" aria-hidden="true" />
+        <span class="pointer-events-none absolute right-3 top-3 z-20 h-3.5 w-3.5 border-r-2 border-t-2 border-(--p-corner)" aria-hidden="true" />
+        <span class="pointer-events-none absolute bottom-3 left-3 z-20 h-3.5 w-3.5 border-b-2 border-l-2 border-(--p-corner)" aria-hidden="true" />
+        <span class="pointer-events-none absolute bottom-3 right-3 z-20 h-3.5 w-3.5 border-b-2 border-r-2 border-(--p-corner)" aria-hidden="true" />
+
+        <!-- Subtle watermark wheel sigil behind parchment (ignites for 1.5s on summon) -->
+        <div
+          class="pointer-events-none absolute -right-16 -top-14 z-0 text-(--p-gold) transition-opacity duration-300"
+          :class="isBusy ? 'grimoire-ritual-ignite' : 'opacity-[0.09]'"
+          aria-hidden="true"
+        >
+          <ArcanaSigil symbol="wheel-of-fortune" :size="260" spin-ring />
+        </div>
+
+        <!-- Parchment Header -->
+        <div class="relative z-10 flex items-start justify-between gap-3 border-b border-(--p-border-soft) px-6 pb-4 pt-6">
           <div>
-            <h2 id="create-character-title" class="font-serif text-lg font-semibold text-fg-primary">
-              Create Character
+            <p class="font-display text-[10px] font-bold tracking-[0.18em] text-(--p-gold) uppercase">
+              ✦ Covenant of the Grimoire
+            </p>
+            <h2 id="create-character-title" class="mt-0.5 font-display text-xl font-extrabold tracking-wide text-(--p-ink)">
+              Scroll of Summoning
             </h2>
-            <p class="mt-0.5 text-xs text-fg-muted">
-              A unique slug will be generated automatically.
+            <p class="mt-1 font-serif text-xs italic text-(--p-ink-muted)">
+              Inscribe a soul’s true name and bind their Major Arcana seal unto these pages.
             </p>
           </div>
           <button
             type="button"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-elevated hover:text-fg-primary disabled:opacity-50"
-            :disabled="submitting"
-            aria-label="Close create character dialog"
+            class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-(--p-ink-muted) transition-colors hover:bg-(--p-btn-bg-hover) hover:text-(--p-ink) disabled:opacity-50"
+            :disabled="isBusy"
+            aria-label="Close scroll of summoning"
             @click="emit('close')"
           >
-            <X :size="18" />
+            <X :size="17" />
           </button>
         </div>
 
-        <!-- Form body -->
-        <form id="create-character-form" class="flex-1 space-y-4 overflow-y-auto px-5 py-4" @submit.prevent="handleSubmit">
+        <!-- Manuscript Form Body -->
+        <form
+          id="create-character-form"
+          class="grimoire-parchment-scroll relative z-10 flex-1 space-y-4 overflow-y-auto px-6 py-5"
+          @submit.prevent="handleSubmit"
+        >
           <div
             v-if="serverError"
             role="alert"
-            class="flex items-center gap-2 rounded-xl border border-danger/30 bg-danger-subtle px-3.5 py-2.5 text-xs text-danger"
+            class="flex items-center gap-2 rounded-lg border border-(--p-crimson)/40 bg-(--p-crimson-soft) px-3.5 py-2.5 text-xs text-(--p-crimson)"
           >
             <AlertCircle :size="15" class="shrink-0" />
             <span>{{ serverError }}</span>
           </div>
 
-          <!-- Name -->
+          <!-- True Name -->
           <div>
             <div class="flex items-center justify-between gap-2">
-              <label for="char-name" class="text-xs font-medium text-fg-secondary">
-                Name <span class="text-danger">*</span>
+              <label for="char-name" class="font-display text-[11px] font-bold tracking-[0.12em] text-(--p-ink-soft) uppercase">
+                True Name <span class="text-(--p-crimson)">*</span>
               </label>
-              <span class="text-[11px]" :class="counterClass(form.name.trim().length, CHARACTER_LIMITS.nameChars)">
+              <span class="font-serif text-[11px] italic" :class="counterClass(form.name.trim().length, CHARACTER_LIMITS.nameChars)">
                 {{ form.name.trim().length }} / {{ CHARACTER_LIMITS.nameChars }}
               </span>
             </div>
@@ -277,21 +332,21 @@ function handleSubmit() {
               type="text"
               autocomplete="off"
               :maxlength="CHARACTER_LIMITS.nameChars"
-              placeholder="e.g. Lin Ruyue"
-              class="mt-1.5 w-full rounded-xl border bg-base px-3.5 py-2.5 text-sm text-fg-primary placeholder:text-fg-muted focus:border-accent focus:outline-none"
-              :class="fieldErrors.name ? 'border-danger' : 'border-border'"
+              placeholder="e.g. Lin Ruyue, Ser Alistair of Silverwood"
+              class="grimoire-parchment-input mt-1.5 w-full rounded-lg px-3.5 py-2.5 font-serif text-sm"
+              :class="fieldErrors.name ? 'border-(--p-crimson)!' : ''"
               @input="fieldErrors.name = ''"
             />
-            <p v-if="fieldErrors.name" class="mt-1 text-xs text-danger">{{ fieldErrors.name }}</p>
+            <p v-if="fieldErrors.name" class="mt-1 font-serif text-xs italic text-(--p-crimson)">{{ fieldErrors.name }}</p>
           </div>
 
-          <!-- Persona -->
+          <!-- Soul & Nature -->
           <div>
             <div class="flex items-center justify-between gap-2">
-              <label for="char-persona" class="text-xs font-medium text-fg-secondary">
-                Persona <span class="text-danger">*</span>
+              <label for="char-persona" class="font-display text-[11px] font-bold tracking-[0.12em] text-(--p-ink-soft) uppercase">
+                Soul &amp; Nature <span class="text-(--p-crimson)">*</span>
               </label>
-              <span class="text-[11px]" :class="counterClass(personaWords, CHARACTER_LIMITS.personaWords)">
+              <span class="font-serif text-[11px] italic" :class="counterClass(personaWords, CHARACTER_LIMITS.personaWords)">
                 {{ personaWords }} / {{ CHARACTER_LIMITS.personaWords }} words
               </span>
             </div>
@@ -300,21 +355,21 @@ function handleSubmit() {
               v-model="form.persona"
               rows="2"
               :maxlength="CHARACTER_LIMITS.personaChars"
-              placeholder="Who the character is, their personality and role…"
-              class="mt-1.5 w-full resize-y rounded-xl border bg-base px-3.5 py-2.5 text-sm leading-relaxed text-fg-primary placeholder:text-fg-muted focus:border-accent focus:outline-none"
-              :class="fieldErrors.persona || personaWords > CHARACTER_LIMITS.personaWords ? 'border-danger' : 'border-border'"
+              placeholder="Their bearing, temperament, and the part they walk in this realm…"
+              class="grimoire-parchment-input mt-1.5 w-full resize-y rounded-lg px-3.5 py-2.5 font-serif text-sm leading-relaxed"
+              :class="fieldErrors.persona || personaWords > CHARACTER_LIMITS.personaWords ? 'border-(--p-crimson)!' : ''"
               @input="fieldErrors.persona = ''"
             />
-            <p v-if="fieldErrors.persona" class="mt-1 text-xs text-danger">{{ fieldErrors.persona }}</p>
+            <p v-if="fieldErrors.persona" class="mt-1 font-serif text-xs italic text-(--p-crimson)">{{ fieldErrors.persona }}</p>
           </div>
 
-          <!-- Background -->
+          <!-- Chronicle & Origins -->
           <div>
             <div class="flex items-center justify-between gap-2">
-              <label for="char-background" class="text-xs font-medium text-fg-secondary">
-                Background <span class="text-danger">*</span>
+              <label for="char-background" class="font-display text-[11px] font-bold tracking-[0.12em] text-(--p-ink-soft) uppercase">
+                Chronicle &amp; Origins <span class="text-(--p-crimson)">*</span>
               </label>
-              <span class="text-[11px]" :class="counterClass(backgroundWords, CHARACTER_LIMITS.backgroundWords)">
+              <span class="font-serif text-[11px] italic" :class="counterClass(backgroundWords, CHARACTER_LIMITS.backgroundWords)">
                 {{ backgroundWords }} / {{ CHARACTER_LIMITS.backgroundWords }} words
               </span>
             </div>
@@ -323,21 +378,21 @@ function handleSubmit() {
               v-model="form.background"
               rows="3"
               :maxlength="CHARACTER_LIMITS.backgroundChars"
-              placeholder="Backstory, origins, relationships, and current quest…"
-              class="mt-1.5 w-full resize-y rounded-xl border bg-base px-3.5 py-2.5 text-sm leading-relaxed text-fg-primary placeholder:text-fg-muted focus:border-accent focus:outline-none"
-              :class="fieldErrors.background || backgroundWords > CHARACTER_LIMITS.backgroundWords ? 'border-danger' : 'border-border'"
+              placeholder="Whence they came, oaths sworn, old scars, and the quest that drives them…"
+              class="grimoire-parchment-input mt-1.5 w-full resize-y rounded-lg px-3.5 py-2.5 font-serif text-sm leading-relaxed"
+              :class="fieldErrors.background || backgroundWords > CHARACTER_LIMITS.backgroundWords ? 'border-(--p-crimson)!' : ''"
               @input="fieldErrors.background = ''"
             />
-            <p v-if="fieldErrors.background" class="mt-1 text-xs text-danger">{{ fieldErrors.background }}</p>
+            <p v-if="fieldErrors.background" class="mt-1 font-serif text-xs italic text-(--p-crimson)">{{ fieldErrors.background }}</p>
           </div>
 
-          <!-- Greeting -->
+          <!-- First Words -->
           <div>
             <div class="flex items-center justify-between gap-2">
-              <label for="char-greeting" class="text-xs font-medium text-fg-secondary">
-                Opening Greeting <span class="text-danger">*</span>
+              <label for="char-greeting" class="font-display text-[11px] font-bold tracking-[0.12em] text-(--p-ink-soft) uppercase">
+                First Words <span class="text-(--p-crimson)">*</span>
               </label>
-              <span class="text-[11px]" :class="counterClass(greetingWords, CHARACTER_LIMITS.greetingWords)">
+              <span class="font-serif text-[11px] italic" :class="counterClass(greetingWords, CHARACTER_LIMITS.greetingWords)">
                 {{ greetingWords }} / {{ CHARACTER_LIMITS.greetingWords }} words
               </span>
             </div>
@@ -346,40 +401,40 @@ function handleSubmit() {
               v-model="form.greeting"
               rows="3"
               :maxlength="CHARACTER_LIMITS.greetingChars"
-              placeholder='*She tilts her head with a warm smile.* "Welcome, traveler."'
-              class="mt-1.5 w-full resize-y rounded-xl border bg-base px-3.5 py-2.5 font-serif text-sm leading-relaxed text-fg-primary placeholder:font-sans placeholder:text-fg-muted focus:border-accent focus:outline-none"
-              :class="fieldErrors.greeting || greetingWords > CHARACTER_LIMITS.greetingWords ? 'border-danger' : 'border-border'"
+              placeholder='*She inclines her head beneath the lantern glow.* "Well met, wanderer."'
+              class="grimoire-parchment-input mt-1.5 w-full resize-y rounded-lg px-3.5 py-2.5 font-serif text-sm leading-relaxed"
+              :class="fieldErrors.greeting || greetingWords > CHARACTER_LIMITS.greetingWords ? 'border-(--p-crimson)!' : ''"
               @input="fieldErrors.greeting = ''"
             />
-            <p v-if="fieldErrors.greeting" class="mt-1 text-xs text-danger">{{ fieldErrors.greeting }}</p>
-            <p v-else class="mt-1 text-[11px] text-fg-muted">
-              Wrap actions in <code class="font-mono">*asterisks*</code> for italicized narration.
+            <p v-if="fieldErrors.greeting" class="mt-1 font-serif text-xs italic text-(--p-crimson)">{{ fieldErrors.greeting }}</p>
+            <p v-else class="mt-1 font-serif text-[11.5px] italic text-(--p-ink-muted)">
+              Enclose gestures in <code class="font-mono not-italic text-(--p-ink-soft)">*asterisks*</code> to weave italicized narration.
             </p>
           </div>
 
-          <!-- Traits -->
+          <!-- Hallmarks of Spirit (Traits) -->
           <div>
             <div class="flex items-center justify-between gap-2">
-              <label for="char-traits" class="text-xs font-medium text-fg-secondary">
-                Traits <span class="font-normal text-fg-muted">(optional)</span>
+              <label for="char-traits" class="font-display text-[11px] font-bold tracking-[0.12em] text-(--p-ink-soft) uppercase">
+                Hallmarks of Spirit <span class="font-serif text-[11px] font-normal italic tracking-normal text-(--p-ink-muted) normal-case">(optional)</span>
               </label>
-              <span class="text-[11px]" :class="counterClass(traits.length, CHARACTER_LIMITS.maxTraits)">
+              <span class="font-serif text-[11px] italic" :class="counterClass(traits.length, CHARACTER_LIMITS.maxTraits)">
                 {{ traits.length }} / {{ CHARACTER_LIMITS.maxTraits }}
               </span>
             </div>
 
-            <!-- Selected traits -->
+            <!-- Inscribed hallmarks -->
             <div v-if="traits.length" class="mt-2 flex flex-wrap gap-1.5">
               <span
                 v-for="(trait, index) in traits"
                 :key="trait"
-                class="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-subtle py-0.5 pl-2.5 pr-1.5 text-xs text-accent"
+                class="inline-flex items-center gap-1 rounded-full border border-(--p-gold)/45 bg-(--p-gold-soft) py-0.5 pl-2.5 pr-1.5 font-serif text-xs font-medium text-(--p-gold)"
               >
                 <span>{{ trait }}</span>
                 <button
                   type="button"
-                  class="inline-flex h-4 w-4 items-center justify-center rounded-full text-accent/80 hover:bg-surface hover:text-fg-primary"
-                  :aria-label="`Remove trait ${trait}`"
+                  class="inline-flex h-4 w-4 items-center justify-center rounded-full text-(--p-gold)/80 hover:bg-(--p-btn-bg-hover) hover:text-(--p-ink)"
+                  :aria-label="`Remove hallmark ${trait}`"
                   @click="removeTrait(index)"
                 >
                   <X :size="11" />
@@ -387,7 +442,7 @@ function handleSubmit() {
               </span>
             </div>
 
-            <!-- Custom trait input -->
+            <!-- Custom hallmark input -->
             <div class="mt-2 flex gap-2">
               <input
                 id="char-traits"
@@ -396,35 +451,37 @@ function handleSubmit() {
                 autocomplete="off"
                 :maxlength="CHARACTER_LIMITS.traitChars"
                 :disabled="traits.length >= CHARACTER_LIMITS.maxTraits"
-                placeholder="Type a custom trait and press Enter or comma…"
-                class="min-w-0 flex-1 rounded-xl border border-border bg-base px-3.5 py-2 text-sm text-fg-primary placeholder:text-fg-muted focus:border-accent focus:outline-none disabled:opacity-60"
+                placeholder="Inscribe a hallmark and press Enter or comma…"
+                class="grimoire-parchment-input min-w-0 flex-1 rounded-lg px-3.5 py-2 font-serif text-sm disabled:opacity-60"
                 @keydown="onTraitKeydown"
               />
               <button
                 type="button"
-                class="inline-flex h-10 items-center gap-1 rounded-xl border border-border bg-elevated px-3 text-xs font-medium text-fg-secondary transition-colors hover:border-border-hover hover:text-fg-primary disabled:opacity-50"
+                class="inline-flex h-10 items-center gap-1 rounded-lg border border-(--p-border) bg-(--p-btn-bg) px-3 font-display text-[11px] font-bold tracking-[0.08em] text-(--p-ink-soft) uppercase transition-colors hover:border-(--p-gold) hover:bg-(--p-btn-bg-hover) hover:text-(--p-ink) disabled:opacity-50"
                 :disabled="!traitInput.trim() || traits.length >= CHARACTER_LIMITS.maxTraits"
                 @click="commitTraitInput"
               >
-                <Plus :size="14" />
-                <span>Add</span>
+                <Plus :size="13" />
+                <span>Inscribe</span>
               </button>
             </div>
-            <p v-if="fieldErrors.traits" class="mt-1 text-xs text-danger">{{ fieldErrors.traits }}</p>
+            <p v-if="fieldErrors.traits" class="mt-1 font-serif text-xs italic text-(--p-crimson)">{{ fieldErrors.traits }}</p>
 
-            <!-- Preset trait quick picks -->
+            <!-- Preset hallmarks -->
             <div class="mt-2.5">
-              <p class="mb-1.5 text-[11px] text-fg-muted">Suggested traits (click to add):</p>
+              <p class="mb-1.5 font-serif text-[11.5px] italic text-(--p-ink-muted)">
+                Common hallmarks (touch to inscribe):
+              </p>
               <div class="flex flex-wrap gap-1.5">
                 <button
                   v-for="preset in PRESET_TRAITS"
                   :key="preset"
                   type="button"
-                  class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors disabled:opacity-45"
+                  class="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 font-serif text-xs transition-colors disabled:opacity-45"
                   :class="
                     hasTrait(preset)
-                      ? 'border-accent/40 bg-accent-subtle text-accent'
-                      : 'border-border bg-base text-fg-secondary hover:border-border-hover hover:text-fg-primary'
+                      ? 'border-(--p-gold)/55 bg-(--p-gold-soft) font-medium text-(--p-gold)'
+                      : 'border-(--p-border-soft) bg-(--p-btn-bg) text-(--p-ink-soft) hover:border-(--p-gold)/65 hover:bg-(--p-btn-bg-hover) hover:text-(--p-ink)'
                   "
                   :aria-pressed="hasTrait(preset)"
                   :disabled="!hasTrait(preset) && traits.length >= CHARACTER_LIMITS.maxTraits"
@@ -438,13 +495,13 @@ function handleSubmit() {
             </div>
           </div>
 
-          <!-- Speech style -->
+          <!-- Cadence & Tongue -->
           <div>
             <div class="flex items-center justify-between gap-2">
-              <label for="char-style" class="text-xs font-medium text-fg-secondary">
-                Speech Style <span class="font-normal text-fg-muted">(optional)</span>
+              <label for="char-style" class="font-display text-[11px] font-bold tracking-[0.12em] text-(--p-ink-soft) uppercase">
+                Cadence &amp; Tongue <span class="font-serif text-[11px] font-normal italic tracking-normal text-(--p-ink-muted) normal-case">(optional)</span>
               </label>
-              <span class="text-[11px]" :class="counterClass(styleWords, CHARACTER_LIMITS.speechStyleWords)">
+              <span class="font-serif text-[11px] italic" :class="counterClass(styleWords, CHARACTER_LIMITS.speechStyleWords)">
                 {{ styleWords }} / {{ CHARACTER_LIMITS.speechStyleWords }} words
               </span>
             </div>
@@ -454,33 +511,34 @@ function handleSubmit() {
               type="text"
               autocomplete="off"
               :maxlength="CHARACTER_LIMITS.speechStyleChars"
-              placeholder='Defaults to "default" if left blank'
-              class="mt-1.5 w-full rounded-xl border bg-base px-3.5 py-2.5 text-sm text-fg-primary placeholder:text-fg-muted focus:border-accent focus:outline-none"
-              :class="fieldErrors.speech_style || styleWords > CHARACTER_LIMITS.speechStyleWords ? 'border-danger' : 'border-border'"
+              placeholder="Courtly, archaic, sharp-tongued, or left unadorned…"
+              class="grimoire-parchment-input mt-1.5 w-full rounded-lg px-3.5 py-2.5 font-serif text-sm"
+              :class="fieldErrors.speech_style || styleWords > CHARACTER_LIMITS.speechStyleWords ? 'border-(--p-crimson)!' : ''"
               @input="fieldErrors.speech_style = ''"
             />
-            <p v-if="fieldErrors.speech_style" class="mt-1 text-xs text-danger">{{ fieldErrors.speech_style }}</p>
+            <p v-if="fieldErrors.speech_style" class="mt-1 font-serif text-xs italic text-(--p-crimson)">{{ fieldErrors.speech_style }}</p>
           </div>
         </form>
 
-        <!-- Footer -->
-        <div class="flex items-center justify-end gap-2.5 border-t border-border bg-elevated/40 px-5 py-3.5">
+        <!-- Gilded Seal Footer -->
+        <div class="relative z-10 flex items-center justify-end gap-2.5 border-t border-(--p-border-soft) bg-(--p-footer) px-6 py-4">
           <button
             type="button"
-            class="min-h-[40px] rounded-xl border border-border bg-surface px-4 py-2 text-sm font-medium text-fg-secondary transition-colors hover:border-border-hover hover:text-fg-primary disabled:opacity-50"
-            :disabled="submitting"
+            class="min-h-[40px] rounded-lg border border-(--p-border) bg-(--p-btn-bg) px-4 py-2 font-display text-[11px] font-bold tracking-[0.11em] text-(--p-ink-soft) uppercase transition-colors hover:border-(--p-gold) hover:bg-(--p-btn-bg-hover) hover:text-(--p-ink) disabled:opacity-50"
+            :disabled="isBusy"
             @click="emit('close')"
           >
-            Cancel
+            Lay Down the Quill
           </button>
           <button
             type="submit"
             form="create-character-form"
-            class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-            :disabled="submitting || hasWordOverflow"
+            class="grimoire-gold-btn group inline-flex min-h-[40px] items-center justify-center gap-2 px-5 py-2 font-display text-[11px] font-bold tracking-[0.12em] uppercase disabled:cursor-not-allowed disabled:opacity-60"
+            :disabled="isBusy || hasWordOverflow"
           >
-            <Loader2 v-if="submitting" :size="16" class="animate-spin" />
-            <span>{{ submitting ? 'Creating…' : 'Create Character' }}</span>
+            <Loader2 v-if="isBusy" :size="15" class="animate-spin" />
+            <GrimoireIcon v-else name="summon" :size="17" />
+            <span>{{ isBusy ? 'Weaving the Seal…' : 'Inscribe & Summon' }}</span>
           </button>
         </div>
       </div>

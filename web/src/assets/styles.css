@@ -3,62 +3,113 @@
 :root {
   color-scheme: dark;
 
-  --c-base: #0b0e14;
-  --c-surface: #121620;
-  --c-elevated: #181d2a;
-  --c-active: #202738;
+  --c-base: #0d111e;
+  --c-base-deep: #141a2d;
+  --c-surface: #181f35;
+  --c-elevated: #202945;
+  --c-active: #283357;
 
-  --c-border: #22293a;
-  --c-border-hover: #35415a;
+  --c-border: rgba(230, 184, 92, 0.32);
+  --c-border-soft: rgba(230, 184, 92, 0.15);
+  --c-border-hover: rgba(230, 184, 92, 0.52);
 
-  --c-fg-primary: #f3f5f8;
-  --c-fg-secondary: #a1abbe;
-  --c-fg-muted: #6c778f;
+  --c-fg-primary: #f6efe0;
+  --c-fg-secondary: #c5cae0;
+  --c-fg-muted: #848cb2;
 
-  --c-accent: #7c6af7;
-  --c-accent-hover: #6a57eb;
-  --c-accent-subtle: rgba(124, 106, 247, 0.14);
-  --c-on-accent: #ffffff;
+  --c-accent: #e6b85c;
+  --c-accent-hover: #efc674;
+  --c-accent-subtle: rgba(230, 184, 92, 0.15);
+  --c-on-accent: #121626;
 
-  --c-ok: #10b981;
-  --c-warn: #f59e0b;
-  --c-danger: #f43f5e;
-  --c-danger-subtle: rgba(244, 63, 94, 0.12);
+  --c-ok: #45b89a;
+  --c-warn: #e6b85c;
+  --c-danger: #eb626e;
+  --c-danger-subtle: rgba(235, 98, 110, 0.14);
+
+  /* Deterministic character aura palettes (8 rich jewel tones, zero neon) */
+  --arcana-0: #3cc49e;
+  --arcana-0-soft: rgba(60, 196, 158, 0.22);
+  --arcana-1: #e86b54;
+  --arcana-1-soft: rgba(232, 107, 84, 0.22);
+  --arcana-2: #6f86f7;
+  --arcana-2-soft: rgba(111, 134, 247, 0.22);
+  --arcana-3: #e8b84d;
+  --arcana-3-soft: rgba(232, 184, 77, 0.22);
+  --arcana-4: #e06d9e;
+  --arcana-4-soft: rgba(224, 109, 158, 0.22);
+  --arcana-5: #45b3e3;
+  --arcana-5-soft: rgba(69, 179, 227, 0.22);
+  --arcana-6: #b878eb;
+  --arcana-6-soft: rgba(184, 120, 235, 0.22);
+  --arcana-7: #e38e42;
+  --arcana-7-soft: rgba(227, 142, 66, 0.22);
+
+  --c-bg-glow:
+    radial-gradient(ellipse at 18% 0%, rgba(127, 140, 242, 0.17), transparent 48%),
+    radial-gradient(ellipse at 82% 8%, rgba(230, 184, 92, 0.12), transparent 44%),
+    radial-gradient(ellipse at 50% 100%, rgba(69, 184, 154, 0.1), transparent 52%);
 }
 
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --c-base: #f6f7fa;
-  --c-surface: #ffffff;
-  --c-elevated: #eef0f6;
-  --c-active: #e4e8f1;
+  --c-base: #f6f0e2;
+  --c-base-deep: #ede4d1;
+  --c-surface: #fffcf5;
+  --c-elevated: #f3ebda;
+  --c-active: #e9dec8;
 
-  --c-border: #d8dde8;
-  --c-border-hover: #b4bdd0;
+  --c-border: rgba(173, 126, 42, 0.36);
+  --c-border-soft: rgba(173, 126, 42, 0.17);
+  --c-border-hover: rgba(173, 126, 42, 0.6);
 
-  --c-fg-primary: #111827;
-  --c-fg-secondary: #475569;
-  --c-fg-muted: #64748b;
+  --c-fg-primary: #221d2d;
+  --c-fg-secondary: #504963;
+  --c-fg-muted: #7b728e;
 
-  --c-accent: #6d28d9;
-  --c-accent-hover: #5b21b6;
-  --c-accent-subtle: rgba(109, 40, 217, 0.1);
-  --c-on-accent: #ffffff;
+  --c-accent: #a9761d;
+  --c-accent-hover: #8f6215;
+  --c-accent-subtle: rgba(169, 118, 29, 0.13);
+  --c-on-accent: #fffcf5;
 
-  --c-ok: #059669;
-  --c-warn: #d97706;
-  --c-danger: #dc2626;
-  --c-danger-subtle: rgba(220, 38, 38, 0.09);
+  --c-ok: #1f8a70;
+  --c-warn: #b58225;
+  --c-danger: #c73b4a;
+  --c-danger-subtle: rgba(199, 59, 74, 0.1);
+
+  --arcana-0: #1a8a6c;
+  --arcana-0-soft: rgba(26, 138, 108, 0.16);
+  --arcana-1: #cc4c37;
+  --arcana-1-soft: rgba(204, 76, 55, 0.15);
+  --arcana-2: #4658c7;
+  --arcana-2-soft: rgba(70, 88, 199, 0.15);
+  --arcana-3: #b07a14;
+  --arcana-3-soft: rgba(176, 122, 20, 0.16);
+  --arcana-4: #b83d76;
+  --arcana-4-soft: rgba(184, 61, 118, 0.15);
+  --arcana-5: #1f74a8;
+  --arcana-5-soft: rgba(31, 116, 168, 0.15);
+  --arcana-6: #7c42b8;
+  --arcana-6-soft: rgba(124, 66, 184, 0.15);
+  --arcana-7: #c4681d;
+  --arcana-7-soft: rgba(196, 104, 29, 0.15);
+
+  --c-bg-glow:
+    radial-gradient(ellipse at 20% 0%, rgba(181, 130, 37, 0.11), transparent 50%),
+    radial-gradient(ellipse at 85% 15%, rgba(79, 93, 199, 0.08), transparent 46%),
+    radial-gradient(ellipse at 50% 100%, rgba(31, 138, 112, 0.07), transparent 50%);
 }
 
 @theme inline {
   --color-base: var(--c-base);
+  --color-base-deep: var(--c-base-deep);
   --color-surface: var(--c-surface);
   --color-elevated: var(--c-elevated);
   --color-active: var(--c-active);
 
   --color-border: var(--c-border);
+  --color-border-soft: var(--c-border-soft);
   --color-border-hover: var(--c-border-hover);
 
   --color-fg-primary: var(--c-fg-primary);
@@ -75,8 +126,9 @@
   --color-danger: var(--c-danger);
   --color-danger-subtle: var(--c-danger-subtle);
 
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-serif: 'Lora', Georgia, 'Times New Roman', serif;
+  --font-display: 'Cinzel', 'Philosopher', Georgia, serif;
+  --font-sans: 'Philosopher', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Spectral', Georgia, 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -89,8 +141,15 @@
   html,
   body,
   #app {
-    height: 100%;
+    min-height: 100%;
     font-family: var(--font-sans);
+    font-feature-settings: 'liga' 1, 'kern' 1;
+  }
+
+  body {
+    background-color: var(--c-base);
+    background-image: var(--c-bg-glow);
+    background-attachment: fixed;
   }
 
   button:not(:disabled),
@@ -102,6 +161,713 @@
     outline: 2px solid var(--c-accent);
     outline-offset: 2px;
   }
+}
+
+.grimoire-hairline {
+  background-image: linear-gradient(90deg, transparent, var(--c-border), transparent);
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+  background-position: bottom;
+}
+
+@keyframes astral-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes astral-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+@keyframes grimoire-shimmer {
+  0% {
+    transform: translateX(-130%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(230%) skewX(-22deg);
+  }
+}
+
+.animate-astral-spin {
+  animation: astral-spin 60s linear infinite;
+}
+
+/* Fantasy RPG Arcane Seal CTA buttons */
+.grimoire-cta {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1.5px solid var(--cta-aura, var(--c-accent));
+  background:
+    radial-gradient(circle at 18% 0%, color-mix(in srgb, var(--cta-aura, var(--c-accent)) 34%, transparent), transparent 62%),
+    linear-gradient(155deg, color-mix(in srgb, var(--cta-aura, var(--c-accent)) 22%, var(--c-elevated)) 0%, var(--c-base-deep) 85%);
+  color: var(--c-fg-primary);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--cta-aura, var(--c-accent)) 30%, transparent),
+    0 10px 24px -14px var(--cta-aura, var(--c-accent));
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms ease,
+    border-color 220ms ease,
+    background 220ms ease;
+}
+
+.grimoire-cta::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 3px;
+  border-radius: 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--cta-aura, var(--c-accent)) 38%, transparent);
+}
+
+.grimoire-cta::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block: -20%;
+  left: 0;
+  width: 42%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--cta-aura, var(--c-accent)) 28%, rgba(255, 255, 255, 0.22)),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-22deg);
+  opacity: 0;
+}
+
+.grimoire-cta:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--cta-aura, var(--c-accent)) 55%, transparent),
+    0 14px 30px -10px var(--cta-aura, var(--c-accent)),
+    0 0 18px -6px color-mix(in srgb, var(--cta-aura, var(--c-accent)) 55%, transparent);
+}
+
+.grimoire-cta:hover:not(:disabled)::after {
+  opacity: 1;
+  animation: grimoire-shimmer 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.grimoire-cta-secondary {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid var(--c-border);
+  background: linear-gradient(160deg, var(--c-elevated), var(--c-base-deep));
+  color: var(--c-fg-primary);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c-accent) 22%, transparent);
+  transition:
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+.grimoire-cta-secondary::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 3px;
+  border-radius: 0.55rem;
+  border: 1px solid var(--c-border-soft);
+}
+
+.grimoire-cta-secondary:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  border-color: var(--c-accent);
+  box-shadow: 0 10px 22px -14px var(--c-accent);
+}
+
+/* Fantasy Parchment Manuscript Scroll (Theme-aware: Obsidian Vellum in Dark, Antique Parchment in Light) */
+.grimoire-parchment {
+  /* Dark theme default: Candlelit Obsidian Vellum */
+  --p-ink: #f4ead5;
+  --p-ink-soft: #cfc0a4;
+  --p-ink-muted: #9b8c74;
+  --p-border: rgba(224, 176, 86, 0.36);
+  --p-border-soft: rgba(224, 176, 86, 0.18);
+  --p-corner: rgba(230, 184, 92, 0.65);
+  --p-gold: #e6b85c;
+  --p-gold-soft: rgba(230, 184, 92, 0.15);
+  --p-crimson: #ef6b76;
+  --p-crimson-soft: rgba(235, 98, 110, 0.14);
+  --p-field: rgba(14, 15, 24, 0.62);
+  --p-btn-bg: rgba(255, 244, 218, 0.06);
+  --p-btn-bg-hover: rgba(255, 244, 218, 0.13);
+  --p-footer: rgba(12, 13, 20, 0.38);
+
+  position: relative;
+  color: var(--p-ink);
+  border: 1.5px solid rgba(224, 176, 86, 0.45);
+  border-radius: 6px 14px 8px 14px / 12px 6px 14px 8px;
+  background-color: #1b1a24;
+  background-image:
+    radial-gradient(ellipse at 18% 10%, rgba(230, 184, 92, 0.13), transparent 54%),
+    radial-gradient(ellipse at 86% 90%, rgba(164, 118, 60, 0.14), transparent 58%),
+    radial-gradient(ellipse at 50% 50%, transparent 52%, rgba(7, 8, 14, 0.58) 100%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(230, 184, 92, 0.028) 0px,
+      rgba(230, 184, 92, 0.028) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  box-shadow:
+    0 28px 64px -16px rgba(0, 0, 0, 0.85),
+    inset 0 0 38px rgba(8, 9, 16, 0.62),
+    inset 0 1px 0 rgba(230, 184, 92, 0.22);
+}
+
+:root[data-theme='light'] .grimoire-parchment {
+  --p-ink: #271b12;
+  --p-ink-soft: #59412d;
+  --p-ink-muted: #7a5e44;
+  --p-border: rgba(110, 74, 34, 0.42);
+  --p-border-soft: rgba(110, 74, 34, 0.22);
+  --p-corner: rgba(122, 75, 31, 0.65);
+  --p-gold: #8c5a14;
+  --p-gold-soft: rgba(140, 90, 20, 0.14);
+  --p-crimson: #94232d;
+  --p-crimson-soft: rgba(148, 35, 45, 0.12);
+  --p-field: rgba(255, 249, 234, 0.62);
+  --p-btn-bg: rgba(255, 249, 234, 0.55);
+  --p-btn-bg-hover: rgba(255, 249, 234, 0.85);
+  --p-footer: rgba(110, 74, 34, 0.07);
+
+  border-color: rgba(132, 92, 42, 0.62);
+  background-color: #efe1c1;
+  background-image:
+    radial-gradient(ellipse at 18% 12%, rgba(255, 250, 236, 0.72), transparent 52%),
+    radial-gradient(ellipse at 85% 88%, rgba(164, 118, 60, 0.28), transparent 58%),
+    radial-gradient(ellipse at 50% 50%, transparent 56%, rgba(112, 74, 32, 0.24) 100%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 84, 42, 0.035) 0px,
+      rgba(120, 84, 42, 0.035) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  box-shadow:
+    0 28px 60px -18px rgba(0, 0, 0, 0.55),
+    inset 0 0 36px rgba(120, 78, 32, 0.26),
+    inset 0 1px 0 rgba(255, 250, 235, 0.75);
+}
+
+.grimoire-parchment::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 7px;
+  border: 1px solid var(--p-border-soft);
+  border-radius: 4px 10px 5px 10px / 9px 4px 10px 5px;
+  z-index: 1;
+}
+
+.grimoire-parchment-input {
+  background-color: var(--p-field);
+  border: 1px solid var(--p-border);
+  color: var(--p-ink);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.16);
+}
+
+.grimoire-parchment-input::placeholder {
+  color: var(--p-ink-muted);
+  font-style: italic;
+}
+
+.grimoire-parchment-input:focus {
+  border-color: var(--p-gold);
+  box-shadow:
+    inset 0 1px 3px rgba(0, 0, 0, 0.12),
+    0 0 0 2px var(--p-gold-soft);
+  outline: none;
+}
+
+.grimoire-parchment-scroll {
+  scrollbar-color: var(--p-border) transparent;
+}
+
+.grimoire-wax-btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.55rem;
+  border: 1.5px solid #8a1f2a;
+  background: linear-gradient(155deg, #b52d3a 0%, #7d1822 100%);
+  color: #fdf5e6;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 210, 0.28),
+    0 8px 20px -10px rgba(181, 45, 58, 0.75);
+  transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease;
+}
+
+.grimoire-wax-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 210, 0.35),
+    0 12px 24px -10px rgba(181, 45, 58, 0.85);
+}
+
+.grimoire-gold-btn {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.55rem;
+  border: 1.5px solid #966418;
+  background: linear-gradient(155deg, #c28529 0%, #865510 100%);
+  color: #fdf6e7;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 238, 198, 0.32),
+    0 8px 20px -10px rgba(194, 133, 41, 0.65);
+  transition: transform 180ms ease, filter 180ms ease, box-shadow 180ms ease;
+}
+
+.grimoire-gold-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 238, 198, 0.4),
+    0 12px 24px -10px rgba(194, 133, 41, 0.8);
+}
+
+/* 1.5s Summon ignite & Farewell dissolve ritual animations */
+@keyframes summon-sigil-ignite {
+  0% {
+    opacity: 0.09;
+    transform: scale(1);
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  35% {
+    opacity: 0.62;
+    transform: scale(1.06);
+    filter: drop-shadow(0 0 18px var(--p-gold));
+  }
+  75% {
+    opacity: 0.78;
+    transform: scale(1.1);
+    filter: drop-shadow(0 0 34px var(--p-gold));
+  }
+  100% {
+    opacity: 0.6;
+    transform: scale(1.08);
+    filter: drop-shadow(0 0 26px var(--p-gold));
+  }
+}
+
+.grimoire-ritual-ignite {
+  animation: summon-sigil-ignite 1500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.grimoire-ritual-ignite .arcana-ring {
+  animation-duration: 6s !important;
+}
+
+@keyframes farewell-sigil-dissolve {
+  0% {
+    opacity: 0.14;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  28% {
+    opacity: 0.28;
+    transform: scale(1.03);
+    filter: blur(0.4px) drop-shadow(0 0 14px var(--p-crimson));
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.84);
+    filter: blur(6px);
+  }
+}
+
+@keyframes farewell-medallion-fade {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8);
+    filter: blur(4px);
+  }
+}
+
+.grimoire-ritual-dissolve {
+  animation: farewell-sigil-dissolve 1500ms ease-in forwards;
+}
+
+.grimoire-medallion-dissolve {
+  animation: farewell-medallion-fade 1500ms ease-in forwards;
+}
+
+/* Unconventional Arcane Portal View Transition (Companion Hall <-> Chat Stage, 1.5s) */
+.grimoire-portal-enter-active {
+  transition:
+    opacity 720ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 780ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 720ms ease-out;
+}
+
+.grimoire-portal-leave-active {
+  transition:
+    opacity 420ms ease-in,
+    transform 460ms ease-in,
+    filter 420ms ease-in;
+}
+
+.grimoire-portal-enter-from {
+  opacity: 0;
+  transform: scale(1.03);
+  filter: blur(5px);
+}
+
+.grimoire-portal-leave-to {
+  opacity: 0;
+  transform: scale(0.965);
+  filter: blur(4px);
+}
+
+@keyframes portal-veil-flash {
+  0% {
+    opacity: 0;
+  }
+  32% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes portal-ring-wave {
+  0% {
+    opacity: 0;
+    transform: scale(0.32);
+  }
+  28% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+@keyframes portal-sigil-enter {
+  0% {
+    opacity: 0;
+    transform: scale(0.5) rotate(-18deg);
+    filter: blur(4px) drop-shadow(0 0 0 transparent);
+  }
+  32% {
+    opacity: 0.65;
+    transform: scale(1.04) rotate(0deg);
+    filter: blur(0px) drop-shadow(0 0 28px var(--portal-color));
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.68) rotate(22deg);
+    filter: blur(7px) drop-shadow(0 0 42px var(--portal-color));
+  }
+}
+
+@keyframes portal-sigil-exit {
+  0% {
+    opacity: 0;
+    transform: scale(1.42) rotate(14deg);
+    filter: blur(5px) drop-shadow(0 0 26px var(--portal-color));
+  }
+  34% {
+    opacity: 0.56;
+    transform: scale(0.96) rotate(0deg);
+    filter: blur(0px) drop-shadow(0 0 22px var(--portal-color));
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.48) rotate(-20deg);
+    filter: blur(6px) drop-shadow(0 0 0 transparent);
+  }
+}
+
+.grimoire-portal-veil {
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--portal-color) 24%, transparent) 0%,
+    color-mix(in srgb, var(--portal-color) 8%, transparent) 38%,
+    transparent 70%
+  );
+  animation: portal-veil-flash 1500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.grimoire-portal-wave {
+  border: 1.5px solid var(--portal-color);
+  box-shadow: 0 0 26px color-mix(in srgb, var(--portal-color) 45%, transparent);
+  animation: portal-ring-wave 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.grimoire-portal-sigil-enter {
+  animation: portal-sigil-enter 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.grimoire-portal-sigil-exit {
+  animation: portal-sigil-exit 1500ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Crisp Companion Switch Resonance Effect inside Spotlight (~520ms) */
+@keyframes spotlight-aura-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-110%) skewX(-18deg);
+  }
+  30% {
+    opacity: 0.75;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(180%) skewX(-18deg);
+  }
+}
+
+@keyframes spotlight-seal-ripple {
+  0% {
+    opacity: 0.75;
+    transform: scale(0.78);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.62);
+  }
+}
+
+@keyframes spotlight-watermark-pulse {
+  0% {
+    opacity: 0.04;
+    transform: scale(0.86) rotate(-14deg);
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  42% {
+    opacity: 0.24;
+    transform: scale(1.04) rotate(2deg);
+    filter: drop-shadow(0 0 20px var(--spotlight-color));
+  }
+  100% {
+    opacity: 0.11;
+    transform: scale(1) rotate(0deg);
+    filter: drop-shadow(0 0 0 transparent);
+  }
+}
+
+.grimoire-spotlight-sweep {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--spotlight-color) 26%, transparent) 48%,
+    transparent 100%
+  );
+  animation: spotlight-aura-sweep 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.grimoire-seal-ripple {
+  border: 1.5px solid var(--spotlight-color);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--spotlight-color) 45%, transparent);
+  animation: spotlight-seal-ripple 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.grimoire-watermark-pulse {
+  animation: spotlight-watermark-pulse 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Chronicle Session Ember-Dissolve Delete Effect (smooth sweep + seamless height fold, 560ms) */
+@keyframes chronicle-ember-sweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  35% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(180%) skewX(-18deg);
+  }
+}
+
+@keyframes chronicle-card-dissolve {
+  0% {
+    max-height: 96px;
+    margin-bottom: 8px;
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px);
+    border-color: var(--c-danger);
+    box-shadow: 0 0 18px -6px var(--c-danger);
+  }
+  38% {
+    max-height: 96px;
+    margin-bottom: 8px;
+    opacity: 0.88;
+    transform: scale(0.985);
+    filter: blur(0.4px);
+    border-color: var(--c-danger);
+    box-shadow: 0 0 22px -4px var(--c-danger);
+  }
+  100% {
+    max-height: 0px;
+    margin-bottom: 0px;
+    border-top-width: 0px;
+    border-bottom-width: 0px;
+    opacity: 0;
+    transform: scale(0.95);
+    filter: blur(4px);
+    border-color: transparent;
+    box-shadow: none;
+  }
+}
+
+/* Inline chronicle delete confirmation overlay transition (zero layout shift) */
+.seal-confirm-enter-active {
+  transition: opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.seal-confirm-leave-active {
+  transition: opacity 150ms ease-in, transform 160ms ease-in;
+}
+.seal-confirm-enter-from,
+.seal-confirm-leave-to {
+  opacity: 0;
+  transform: translateX(14px);
+}
+
+.grimoire-chronicle-vanish {
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: max-height, opacity, transform;
+  animation: chronicle-card-dissolve 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.grimoire-chronicle-vanish::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block: -15%;
+  left: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--c-danger) 50%, rgba(255, 196, 120, 0.45)) 50%,
+    transparent 100%
+  );
+  animation: chronicle-ember-sweep 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Bespoke Grimoire icon hover micro-animations */
+.grimoire-door-leaf {
+  transform-origin: 6px 12px;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-door-leaf,
+.group:focus-visible .grimoire-door-leaf {
+  transform: scaleX(0.42) skewY(-8deg);
+}
+.grimoire-door-glow {
+  opacity: 0.25;
+  transform: scale(0.75);
+  transform-origin: 15px 12px;
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-door-glow,
+.group:focus-visible .grimoire-door-glow {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+.grimoire-continue-arrow {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-continue-arrow,
+.group:focus-visible .grimoire-continue-arrow {
+  transform: translateX(2.2px);
+}
+.grimoire-continue-page {
+  transform-origin: 12px 12px;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-continue-page,
+.group:focus-visible .grimoire-continue-page {
+  transform: scaleX(0.88);
+}
+
+.grimoire-part-left,
+.grimoire-part-right {
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-part-left,
+.group:focus-visible .grimoire-part-left {
+  transform: translate(-1.6px, 0.8px) rotate(-6deg);
+  transform-origin: 9px 12px;
+}
+.group:hover .grimoire-part-right,
+.group:focus-visible .grimoire-part-right {
+  transform: translate(1.6px, -0.8px) rotate(6deg);
+  transform-origin: 15px 12px;
+}
+
+.grimoire-summon-star {
+  transform-origin: 12px 12px;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-summon-star,
+.group:focus-visible .grimoire-summon-star {
+  animation: astral-spin 3.2s linear infinite;
+}
+.grimoire-summon-ring {
+  transform-origin: 12px 12px;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-summon-ring,
+.group:focus-visible .grimoire-summon-ring {
+  animation: astral-spin-reverse 7.5s linear infinite;
+}
+
+.grimoire-send-quill {
+  transform-origin: 7px 17px;
+  transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-send-quill,
+.group:focus-visible .grimoire-send-quill {
+  transform: translate(1.2px, -1px) rotate(-10deg);
+}
+.grimoire-send-spark {
+  opacity: 0.45;
+  transform-origin: 18px 18px;
+  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.group:hover .grimoire-send-spark,
+.group:focus-visible .grimoire-send-spark {
+  opacity: 1;
+  transform: scale(1.2) rotate(45deg);
+}
+
+/* Spotlight companion switch transition */
+.spotlight-swap-enter-active {
+  transition: opacity 220ms ease-out, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.spotlight-swap-leave-active {
+  transition: opacity 140ms ease-in, transform 140ms ease-in;
+}
+.spotlight-swap-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+.spotlight-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
 }
 
 @media (prefers-reduced-motion: reduce) {

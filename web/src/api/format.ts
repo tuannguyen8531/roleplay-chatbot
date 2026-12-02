@@ -40,6 +40,29 @@ export function isUserRole(role: string): boolean {
   return role === 'human' || role === 'user'
 }
 
+/**
+ * Extract the first spoken dialogue line from a roleplay greeting for display quotes,
+ * omitting `*action*` stage directions that belong inside the chat scene.
+ */
+export function extractOpeningQuote(raw?: string | null): string {
+  if (!raw) return ''
+  const normalized = raw.replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim()
+  if (!normalized) return ''
+
+  const quoted = normalized.match(/["“]([^"”]+)["”]/)
+  if (quoted?.[1]?.trim()) {
+    const line = quoted[1].trim()
+    return line.length > 160 ? `"${line.slice(0, 157).trimEnd()}…"` : `"${line}"`
+  }
+
+  const withoutActions = normalized
+    .replace(/\*[^*]+\*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const fallback = withoutActions || normalized.replace(/\*/g, '').replace(/\s+/g, ' ').trim()
+  return fallback.length > 160 ? `${fallback.slice(0, 157).trimEnd()}…` : fallback
+}
+
 export function formatRelativeTime(iso?: string | null): string {
   if (!iso) return ''
   const hasTimezone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso)

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g class="arcana-ring">
+    <circle cx="60" cy="60" r="55.0" stroke-width="2.6" fill="none" />
+    <circle cx="60" cy="60" r="45.2" stroke-width="2.1" fill="none" />
+    <line x1="58.42" y1="105.17" x2="58.08" y2="114.97" stroke-width="1.8" />
+    <path d="M 55.56 112.91 A 53.1 53.1 0 0 1 30.92 104.43 L 34.21 99.41 A 47.1 47.1 0 0 0 56.06 106.93 Z" stroke-width="1.35" fill="none" />
+    <circle cx="48.25" cy="108.7" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="33.43" y1="96.57" x2="27.67" y2="104.5" stroke-width="1.8" />
+    <line x1="29.75" y1="94.39" x2="24.07" y2="100.85" stroke-width="1.15" />
+    <line x1="26.69" y1="91.43" x2="20.43" y2="97.33" stroke-width="1.15" />
+    <line x1="24.38" y1="87.83" x2="16.66" y2="93.86" stroke-width="1.8" />
+    <path d="M 16.61 90.61 A 53.1 53.1 0 0 1 8.22 71.76 L 14.07 70.43 A 47.1 47.1 0 0 0 21.51 87.15 Z" stroke-width="1.35" fill="none" />
+    <path d="M 17.06 85.8 A 50.1 50.1 0 0 1 12.09 74.65" stroke-width="1.2" fill="none" />
+    <line x1="15.49" y1="67.85" x2="5.84" y2="69.55" stroke-width="1.8" />
+    <circle cx="10.18" cy="65.31" r="1.05" fill="currentColor" stroke="none" />
+    <circle cx="9.97" cy="62.62" r="1.55" fill="currentColor" stroke="none" />
+    <circle cx="9.9" cy="59.93" r="1.05" fill="currentColor" stroke="none" />
+    <line x1="14.91" y1="56.85" x2="5.13" y2="56.16" stroke-width="1.8" />
+    <path d="M 7.27 53.71 A 53.1 53.1 0 0 1 15.57 30.92 L 20.59 34.21 A 47.1 47.1 0 0 0 13.23 54.42 Z" stroke-width="1.35" fill="none" />
+    <circle cx="11.3" cy="48.22" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="15.12" cy="37.72" r="1.2" fill="currentColor" stroke="none" />
+    <line x1="23.43" y1="33.43" x2="15.5" y2="27.67" stroke-width="1.8" />
+    <line x1="25.17" y1="30.26" x2="18.63" y2="24.67" stroke-width="1.15" />
+    <line x1="27.61" y1="27.61" x2="21.53" y2="21.53" stroke-width="1.15" />
+    <line x1="30.26" y1="25.17" x2="24.67" y2="18.63" stroke-width="1.15" />
+    <line x1="33.43" y1="23.43" x2="27.67" y2="15.5" stroke-width="1.8" />
+    <path d="M 30.92 15.57 A 53.1 53.1 0 0 1 48.24 8.22 L 49.57 14.07 A 47.1 47.1 0 0 0 34.21 20.59 Z" stroke-width="1.35" fill="none" />
+    <circle cx="37.13" cy="15.42" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="52.15" y1="15.49" x2="50.45" y2="5.84" stroke-width="1.8" />
+    <path d="M 52.96 7.27 A 53.2 53.2 0 0 1 63.34 6.9 L 62.95 13.09 A 47.0 47.0 0 0 0 53.78 13.41 Z" stroke-width="1.2" fill="none" />
+    <line x1="54.07" y1="13.07" x2="62.95" y2="7.18" stroke-width="1.15" />
+    <line x1="53.37" y1="7.52" x2="62.64" y2="12.77" stroke-width="1.15" />
+    <line x1="64.72" y1="15.05" x2="65.75" y2="5.3" stroke-width="1.8" />
+    <path d="M 68.12 7.53 A 53.1 53.1 0 0 1 93.56 18.85 L 89.77 23.5 A 47.1 47.1 0 0 0 67.21 13.45 Z" stroke-width="1.35" fill="none" />
+    <path d="M 72.97 11.61 A 50.1 50.1 0 0 1 87.29 17.98" stroke-width="1.2" fill="none" />
+    <line x1="90.24" y1="26.41" x2="96.8" y2="19.13" stroke-width="1.8" />
+    <line x1="93.31" y1="28.57" x2="99.57" y2="22.67" stroke-width="1.15" />
+    <line x1="95.76" y1="31.38" x2="102.48" y2="26.01" stroke-width="1.15" />
+    <line x1="97.47" y1="34.72" x2="105.6" y2="29.24" stroke-width="1.8" />
+    <path d="M 105.42 32.49 A 53.1 53.1 0 0 1 112.47 51.88 L 106.55 52.79 A 47.1 47.1 0 0 0 100.29 35.6 Z" stroke-width="1.35" fill="none" />
+    <circle cx="105.6" cy="39.24" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="104.95" y1="55.28" x2="114.7" y2="54.25" stroke-width="1.8" />
+    <circle cx="110.09" cy="59.16" r="1.05" fill="currentColor" stroke="none" />
+    <circle cx="110.03" cy="62.62" r="1.55" fill="currentColor" stroke="none" />
+    <circle cx="109.73" cy="66.07" r="1.05" fill="currentColor" stroke="none" />
+    <line x1="104.21" y1="69.4" x2="113.8" y2="71.44" stroke-width="1.8" />
+    <path d="M 111.34 73.56 A 53.1 53.1 0 0 1 101.15 93.56 L 96.5 89.77 A 47.1 47.1 0 0 0 105.54 72.03 Z" stroke-width="1.35" fill="none" />
+    <circle cx="106.39" cy="78.93" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="93.59" y1="90.24" x2="100.87" y2="96.8" stroke-width="1.8" />
+    <line x1="91.43" y1="93.31" x2="97.33" y2="99.57" stroke-width="1.15" />
+    <line x1="88.62" y1="95.76" x2="93.99" y2="102.48" stroke-width="1.15" />
+    <line x1="85.28" y1="97.47" x2="90.76" y2="105.6" stroke-width="1.8" />
+    <path d="M 87.51 105.42 A 53.1 53.1 0 0 1 73.56 111.34 L 72.03 105.54 A 47.1 47.1 0 0 0 84.4 100.29 Z" stroke-width="1.35" fill="none" />
+    <circle cx="83.06" cy="104.48" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="75.98" cy="107.48" r="1.2" fill="currentColor" stroke="none" />
+    <line x1="69.4" y1="104.21" x2="71.44" y2="113.8" stroke-width="1.8" />
+    <path d="M 68.87 112.45 A 53.2 53.2 0 0 1 60.37 113.2 L 60.33 107.0 A 47.0 47.0 0 0 0 67.84 106.34 Z" stroke-width="1.2" fill="none" />
+    <line x1="67.56" y1="106.69" x2="60.74" y2="112.89" stroke-width="1.15" />
+    <line x1="68.46" y1="112.22" x2="60.66" y2="107.3" stroke-width="1.15" />
+    <path d="M 16.59 72.61 L 19.05 70.21 L 15.76 69.24" stroke-width="1.25" fill="none" />
+    <path d="M 47.39 16.59 L 49.79 19.05 L 50.76 15.76" stroke-width="1.25" fill="none" />
+    <path d="M 103.41 47.39 L 100.95 49.79 L 104.24 50.76" stroke-width="1.25" fill="none" />
+    <path d="M 72.61 103.41 L 70.21 100.95 L 69.24 104.24" stroke-width="1.25" fill="none" />
+  </g>
+  <g class="arcana-glyph">
+    <!-- Central carved imperial scepter-pillar -->
+    <path d="M 56.5 47 L 63.5 47 L 63 89 L 60 93 L 57 89 Z" stroke-width="2.4" fill="none" />
+    <line x1="60" y1="48" x2="60" y2="90" stroke-width="1.2" />
+    <path d="M 57 58 L 63 58 M 57 67 L 63 67 M 57 76 L 63 76 M 57 84 L 63 84" stroke-width="1.15" />
+    <!-- Sweeping double-walled Aries Ram Horns with rib hatching -->
+    <path d="M 56.5 55 C 49 41, 30 43, 30 57 C 30 67, 39 72, 46 67 C 41 66, 37 62, 38 56 C 39 50, 48 51, 56.5 62" stroke-width="2.5" fill="none" />
+    <path d="M 63.5 55 C 71 41, 90 43, 90 57 C 90 67, 81 72, 74 67 C 79 66, 83 62, 82 56 C 81 50, 72 51, 63.5 62" stroke-width="2.5" fill="none" />
+    <!-- Woodcut horn rib hatches -->
+    <path d="M 46 47 L 48 52 M 39 48 L 42 52.5 M 33 53 L 38 55.5 M 33 61 L 38 60" stroke-width="1.2" />
+    <path d="M 74 47 L 72 52 M 81 48 L 78 52.5 M 87 53 L 82 55.5 M 87 61 L 82 60" stroke-width="1.2" />
+    <!-- 3-spire iron crown atop pillar -->
+    <path d="M 45 44 L 43 31 L 52 37 L 60 26 L 68 37 L 77 31 L 75 44 Z" stroke-width="2.3" fill="none" />
+    <line x1="46" y1="41" x2="74" y2="41" stroke-width="1.3" />
+    <circle cx="60" cy="36" r="1.8" fill="currentColor" stroke="none" />
+    <path d="M 48 77 L 72 77" stroke-width="2.1" />
+  </g>
+</svg>

@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ARCANA_SYMBOLS, formatArcanaLabel, getArcanaMeta, getCharacterArcana, syncArcanaRegistry } from './arcana'
 import { ApiError, api } from './client'
-import { countWords, fitTraitsInRows, formatRelativeTime, isUserRole, parseRoleplayProse } from './format'
+import {
+  countWords,
+  extractOpeningQuote,
+  fitTraitsInRows,
+  formatRelativeTime,
+  isUserRole,
+  parseRoleplayProse,
+} from './format'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -38,6 +46,27 @@ describe('parseRoleplayProse', () => {
   it('counts words across whitespace and Vietnamese text', () => {
     expect(countWords('   ')).toBe(0)
     expect(countWords('Lâm Như Nguyệt\n  nhanh trí, dịu dàng')).toBe(7)
+  })
+
+  it('assigns distinct Arcana symbols and palettes across roster characters', () => {
+    syncArcanaRegistry(['aria', 'kai', 'elizabeth', 'ruyue'])
+    const items = ['aria', 'kai', 'elizabeth', 'ruyue'].map((slug) => getCharacterArcana(slug))
+    expect(new Set(items.map((x) => x.index)).size).toBe(4)
+    expect(new Set(items.map((x) => x.symbol)).size).toBe(4)
+    expect(getCharacterArcana('ARIA')).toEqual(items[0])
+    expect(ARCANA_SYMBOLS).toContain(items[0].symbol)
+    for (const item of items) {
+      expect(item.title).toBeTruthy()
+      expect(item.svg).toContain('<svg')
+    }
+    expect(formatArcanaLabel(getArcanaMeta('fool'))).toBe('The Fool')
+    expect(formatArcanaLabel(getArcanaMeta('moon'))).toBe('XVIII · The Moon')
+  })
+
+  it('extracts only the first spoken dialogue quote from a roleplay greeting', () => {
+    const greeting =
+      '*Aria rests her hand on Moonblade.*\\n\\n"A stranger in the Silverwood? Bold." *She tilts her head.* "Speak."'
+    expect(extractOpeningQuote(greeting)).toBe('"A stranger in the Silverwood? Bold."')
   })
 })
 

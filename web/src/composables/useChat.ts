@@ -1,4 +1,5 @@
 import { computed, reactive, ref } from 'vue'
+import { syncArcanaRegistry } from '@/api/arcana'
 import { ApiError, api } from '@/api/client'
 import type {
   CharacterDetail,
@@ -75,6 +76,10 @@ export function useChat() {
       health.value = healthRes
       characters.value = charsRes
       threads.value = threadsRes
+      syncArcanaRegistry([
+        ...charsRes.map((c) => c.slug),
+        ...threadsRes.map((t) => t.character_slug),
+      ])
       void Promise.all(charsRes.map((c) => ensureCharacterDetail(c.slug)))
 
       const initialThreadId = new URLSearchParams(window.location.search).get('thread')
@@ -192,6 +197,7 @@ export function useChat() {
         background: created.background,
       }
       characters.value = [summary, ...characters.value.filter((c) => c.slug !== created.slug)]
+      syncArcanaRegistry(characters.value.map((c) => c.slug))
       return { ok: true, character: created }
     } catch (err) {
       return { ok: false, error: readError(err) }

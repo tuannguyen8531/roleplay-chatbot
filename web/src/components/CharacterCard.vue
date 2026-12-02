@@ -1,224 +1,101 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ChevronDown, ChevronUp, Loader2, MessageSquarePlus, Play, Trash2 } from '@lucide/vue'
-import { fitTraitsInRows } from '@/api/format'
-import type { CharacterDetail, CharacterSummary, ThreadResponse } from '@/api/types'
-
-const MD_BREAKPOINT = 768
+import { computed } from 'vue'
+import { formatArcanaLabel, getCharacterArcana } from '@/api/arcana'
+import ArcanaSigil from '@/components/ArcanaSigil.vue'
+import type { CharacterDetail, CharacterSummary } from '@/api/types'
 
 const props = defineProps<{
   character: CharacterSummary
   detail?: CharacterDetail
-  latestThread?: ThreadResponse
-  busy: boolean
-  deleting: boolean
+  selected: boolean
+  hasActiveTale: boolean
 }>()
 
 const emit = defineEmits<{
-  start: [slug: string]
-  resume: [threadId: string]
-  loadDetail: [slug: string]
-  requestDelete: [character: CharacterSummary]
+  select: [slug: string]
 }>()
 
-const expanded = ref(false)
-const traitsEl = ref<HTMLElement | null>(null)
-const visibleTraitCount = ref<number | null>(null)
-
-let measuredWidths: number[] = []
-let resizeObserver: ResizeObserver | null = null
-let measuring = false
-
-const initial = computed(() => props.character.name.trim().charAt(0).toUpperCase() || '?')
-const allTraits = computed(() => props.detail?.traits ?? [])
-
-const displayedTraits = computed(() => {
-  if (visibleTraitCount.value === null) return allTraits.value
-  return allTraits.value.slice(0, visibleTraitCount.value)
-})
-
-const hiddenTraits = computed(() => {
-  if (visibleTraitCount.value === null) return []
-  return allTraits.value.slice(visibleTraitCount.value)
-})
-
-async function recomputeVisibleTraits(forceRemeasure = false) {
-  if (measuring) return
-  const el = traitsEl.value
-  if (!el || allTraits.value.length === 0 || window.innerWidth < MD_BREAKPOINT) {
-    visibleTraitCount.value = null
-    return
-  }
-
-  const containerWidth = el.clientWidth
-  if (containerWidth <= 0) return
-
-  if (forceRemeasure || measuredWidths.length !== allTraits.value.length) {
-    measuring = true
-    visibleTraitCount.value = null
-    await nextTick()
-    const pills = el.querySelectorAll<HTMLElement>('[data-trait-pill]')
-    measuredWidths = Array.from(pills, (pill) => Math.ceil(pill.getBoundingClientRect().width))
-    measuring = false
-  }
-
-  const fitted = fitTraitsInRows(measuredWidths, containerWidth)
-  visibleTraitCount.value = fitted < allTraits.value.length ? fitted : null
-}
-
-watch(
-  () => props.detail?.traits,
-  () => {
-    measuredWidths = []
-    void recomputeVisibleTraits(true)
-  },
-)
-
-onMounted(() => {
-  if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => {
-      void recomputeVisibleTraits(false)
-    })
-    if (traitsEl.value) resizeObserver.observe(traitsEl.value)
-  }
-  void recomputeVisibleTraits(true)
-  void document.fonts?.ready.then(() => recomputeVisibleTraits(true))
-})
-
-watch(traitsEl, (el, prev) => {
-  if (prev) resizeObserver?.unobserve(prev)
-  if (el) {
-    resizeObserver?.observe(el)
-    void recomputeVisibleTraits(true)
-  }
-})
-
-onBeforeUnmount(() => {
-  resizeObserver?.disconnect()
-})
-
-function toggleDetails() {
-  expanded.value = !expanded.value
-  if (expanded.value && !props.detail) {
-    emit('loadDetail', props.character.slug)
-  }
-}
+const arcana = computed(() => getCharacterArcana(props.character.slug))
+const leadTrait = computed(() => props.detail?.traits[0] ?? null)
 </script>
 
 <template>
-  <article
-    class="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-5 transition-colors duration-200 hover:border-border-hover"
+  <button
+    type="button"
+    class="group relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border px-3 py-4 text-center transition-all duration-200 hover:-translate-y-1"
+    :class="selected ? '-translate-y-0.5 shadow-lg' : ''"
+    :style="{
+      borderColor: selected ? arcana.color : `color-mix(in srgb, ${arcana.color} 38%, transparent)`,
+      backgroundImage: selected
+        ? `linear-gradient(175deg, ${arcana.soft} 0%, color-mix(in srgb, ${arcana.color} 10%, var(--c-surface)) 58%, var(--c-surface) 100%)`
+        : `linear-gradient(175deg, color-mix(in srgb, ${arcana.color} 16%, var(--c-surface)) 0%, var(--c-surface) 64%)`,
+      boxShadow: selected
+        ? `0 14px 30px -14px ${arcana.color}, inset 0 1px 0 color-mix(in srgb, ${arcana.color} 45%, transparent)`
+        : `0 6px 18px -14px ${arcana.color}`,
+    }"
+    :aria-pressed="selected"
+    @click="emit('select', character.slug)"
   >
-    <div>
-      <div class="flex items-start justify-between gap-3">
-        <div class="flex items-center gap-3.5">
-          <div
-            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-accent-subtle font-serif text-lg font-semibold text-accent"
-            aria-hidden="true"
-          >
-            {{ initial }}
-          </div>
-          <div class="min-w-0">
-            <h2 class="truncate font-serif text-lg font-semibold text-fg-primary">
-              {{ character.name }}
-            </h2>
-            <p class="font-mono text-xs text-fg-muted">@{{ character.slug }}</p>
-          </div>
-        </div>
+    <!-- Top color aura crest bar -->
+    <span
+      class="pointer-events-none absolute inset-x-0 top-0 h-[3px] transition-opacity"
+      :style="{
+        background: `linear-gradient(90deg, transparent, ${arcana.color}, transparent)`,
+        opacity: selected ? 1 : 0.65,
+      }"
+      aria-hidden="true"
+    />
 
-        <div class="flex shrink-0 items-center gap-1">
-          <Loader2 v-if="deleting" :size="16" class="mx-2 animate-spin text-fg-muted" />
-          <button
-            v-else
-            type="button"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted opacity-70 transition-colors hover:bg-danger-subtle hover:text-danger group-hover:opacity-100"
-            :disabled="busy"
-            :aria-label="`Delete ${character.name}`"
-            @click="emit('requestDelete', character)"
-          >
-            <Trash2 :size="15" />
-          </button>
+    <!-- Corner star ornament -->
+    <span
+      class="pointer-events-none absolute left-2.5 top-2.5 text-[9px] opacity-85"
+      :style="{ color: arcana.color }"
+      aria-hidden="true"
+    >
+      ✦
+    </span>
 
-          <button
-            type="button"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-fg-muted transition-colors hover:bg-elevated hover:text-fg-primary md:hidden"
-            :aria-expanded="expanded"
-            :aria-label="expanded ? `Hide details for ${character.name}` : `Show details for ${character.name}`"
-            @click="toggleDetails"
-          >
-            <ChevronUp v-if="expanded" :size="18" />
-            <ChevronDown v-else :size="18" />
-          </button>
-        </div>
-      </div>
+    <!-- Active chronicle indicator -->
+    <span
+      v-if="hasActiveTale"
+      class="absolute right-2.5 top-3 h-2 w-2 rounded-full"
+      :style="{ backgroundColor: arcana.color, boxShadow: `0 0 0 3px ${arcana.soft}` }"
+      title="Tale in progress"
+      aria-label="Tale in progress"
+    />
 
-      <p
-        class="mt-4 text-sm leading-6 text-fg-secondary md:h-36 md:line-clamp-6"
-        :class="expanded ? '' : 'line-clamp-3'"
-        :title="detail?.background ?? character.background"
-      >
-        {{ detail?.background ?? character.background }}
-      </p>
-
-      <div
-        class="mt-4 space-y-3 border-t border-border pt-4 text-sm"
-        :class="expanded ? 'block' : 'hidden md:block'"
-      >
-        <template v-if="detail">
-          <div
-            v-if="allTraits.length"
-            ref="traitsEl"
-            class="flex flex-wrap content-start gap-1.5 overflow-hidden md:h-[58px]"
-          >
-            <span
-              v-for="trait in displayedTraits"
-              :key="trait"
-              data-trait-pill
-              class="max-w-full truncate whitespace-nowrap rounded-full border border-border bg-elevated px-2.5 py-0.5 text-xs leading-5 text-fg-secondary"
-            >
-              {{ trait }}
-            </span>
-            <span
-              v-if="hiddenTraits.length"
-              class="whitespace-nowrap rounded-full border border-accent/30 bg-accent-subtle px-2.5 py-0.5 text-xs font-medium leading-5 text-accent"
-              :title="hiddenTraits.join(', ')"
-            >
-              +{{ hiddenTraits.length }}
-            </span>
-          </div>
-
-          <p
-            class="text-xs leading-5 text-fg-muted md:h-15 md:line-clamp-3"
-            :title="detail.speech_style"
-          >
-            <span class="font-medium text-fg-secondary">Style:</span> {{ detail.speech_style }}
-          </p>
-        </template>
-        <p v-else class="text-xs text-fg-muted md:h-[130px]">Loading character profile…</p>
-      </div>
+    <!-- Arcana Tarot Medallion -->
+    <div
+      class="mt-1 flex h-16 w-16 items-center justify-center rounded-full border-[1.5px] p-1 transition-transform duration-200 group-hover:scale-105"
+      :style="{
+        borderColor: arcana.color,
+        color: arcana.color,
+        background: `radial-gradient(circle at 30% 25%, ${arcana.soft}, transparent 78%)`,
+        boxShadow: selected ? `0 0 0 4px ${arcana.soft}` : `0 0 0 2px ${arcana.soft}`,
+      }"
+      :title="formatArcanaLabel(arcana)"
+    >
+      <ArcanaSigil :symbol="arcana.symbol" :size="54" />
     </div>
 
-    <div class="mt-5 flex flex-wrap items-center gap-2 border-t border-border pt-4">
-      <button
-        type="button"
-        class="inline-flex min-h-[40px] flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3.5 py-2 text-sm font-medium text-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60"
-        :disabled="busy || deleting"
-        @click="emit('start', character.slug)"
-      >
-        <MessageSquarePlus :size="16" />
-        <span>New Story</span>
-      </button>
+    <p class="mt-0.5 w-full truncate font-display text-sm font-bold tracking-wide text-fg-primary">
+      {{ character.name }}
+    </p>
 
-      <button
-        v-if="latestThread"
-        type="button"
-        class="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-border bg-elevated px-3 py-2 text-sm font-medium text-fg-primary transition-colors hover:border-border-hover hover:bg-active disabled:cursor-not-allowed disabled:opacity-60"
-        :disabled="busy || deleting"
-        @click="emit('resume', latestThread.thread_id)"
-      >
-        <Play :size="14" />
-        <span>Resume</span>
-      </button>
-    </div>
-  </article>
+    <p class="w-full truncate font-serif text-[11px] italic text-fg-muted">
+      {{ arcana.title }}
+    </p>
+
+    <span
+      v-if="leadTrait"
+      class="mt-0.5 max-w-full truncate rounded-full border px-2.5 py-0.5 text-[10px] font-semibold"
+      :style="{
+        backgroundColor: arcana.soft,
+        borderColor: `color-mix(in srgb, ${arcana.color} 32%, transparent)`,
+        color: arcana.color,
+      }"
+    >
+      {{ leadTrait }}
+    </span>
+  </button>
 </template>
