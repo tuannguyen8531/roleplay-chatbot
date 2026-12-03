@@ -1,9 +1,11 @@
 """Check HTTP routing against an in-memory SQLite database."""
 
+import json
 import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -12,6 +14,7 @@ from langchain_core.messages import AIMessage
 
 from src.api.app import create_app
 from src.api.dependencies import ApiRuntime
+from src.config import config
 from src.models.character import Character
 from src.services import characters
 from src.services.database import Database
@@ -134,6 +137,79 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         assert stored is not None
         self.assertEqual(stored["turn_count"], 1)
         self.assertEqual(stored["message_count"], 1)
+
+    async def test_streamed_reply_is_saved_and_replayed_as_one_assistant_message(self):
+        created = await self.client.post("/api/threads", json={"character_slug": "aria"})
+        path = f"/api/threads/{created.json()['thread_id']}/messages"
+        requests = []
+        first_delta = Event()
+
+        class Reply(httpx.SyncByteStream):
+            def __iter__(self):
+                yield b'{"message":{"content":"First.","thinking":"hidden"}}\n'
+                if not first_delta.wait(timeout=3):
+                    raise RuntimeError("The API buffered the first delta")
+                yield b'{"message":{"content":"\\n\\nSecond."}}\n{"done":true}\n'
+
+        def ollama(request: httpx.Request) -> httpx.Response:
+            payload = json.loads(request.content)
+            self.assertTrue(payload["stream"])
+            requests.append(payload["messages"])
+            return httpx.Response(200, stream=Reply())
+
+        async def observe_stream(scope, receive, send):
+            async def observe(event):
+                if b'"type": "delta"' in event.get("body", b""):
+                    first_delta.set()
+                await send(event)
+
+            await self.app(scope, receive, observe)
+
+        with (
+            httpx.Client(transport=httpx.MockTransport(ollama)) as upstream,
+            patch("src.services.llm.ollama.httpx.stream", upstream.stream),
+            patch("src.services.llm.ollama.log_ai_request"),
+            patch("src.services.llm.ollama.log_ai_response"),
+            patch.object(config, "streaming", True),
+            patch.object(config, "llm_provider", "ollama"),
+        ):
+            headers = {"Accept": "application/x-ndjson"}
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=observe_stream), base_url="http://test") as client:
+                response = await client.post(path, headers=headers, json={"message": "Hello"})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["content-type"], "application/x-ndjson")
+            events = [json.loads(line) for line in response.text.splitlines()]
+            self.assertEqual(events[:-1], [{"type": "delta", "text": "First."}, {"type": "delta", "text": "\n\nSecond."}])
+            self.assertEqual(events[-1]["type"], "done")
+            self.assertEqual(events[-1]["result"]["response"], "First.\n\nSecond.")
+            saved = await self.client.get(path)
+            self.assertEqual(
+                saved.json(), [{"role": "human", "content": "Hello"}, {"role": "assistant", "content": "First.\n\nSecond."}]
+            )
+            await self.client.post(path, headers=headers, json={"message": "Go on"})
+
+        self.assertEqual([msg["content"] for msg in requests[1] if msg["role"] == "assistant"], ["First.\n\nSecond."])
+
+    async def test_incomplete_stream_does_not_save_partial_assistant_reply(self):
+        created = await self.client.post("/api/threads", json={"character_slug": "aria"})
+        thread_id = created.json()["thread_id"]
+        path = f"/api/threads/{thread_id}/messages"
+        transport = httpx.MockTransport(lambda _: httpx.Response(200, text='{"message":{"content":"Incomplete"}}\n'))
+        with (
+            httpx.Client(transport=transport) as upstream,
+            patch("src.services.llm.ollama.httpx.stream", upstream.stream),
+            patch("src.services.llm.ollama.log_ai_request"),
+            patch("src.services.llm.base.log_error"),
+            patch.object(config, "streaming", True),
+            patch.object(config, "llm_provider", "ollama"),
+        ):
+            response = await self.client.post(path, headers={"Accept": "application/x-ndjson"}, json={"message": "Hello"})
+        events = [json.loads(line) for line in response.text.splitlines()]
+        self.assertEqual([event["type"] for event in events], ["delta", "error"])
+        self.assertFalse(any(message["role"] == "assistant" for message in (await self.client.get(path)).json()))
+        stored = get_thread_document(self.db, thread_id)
+        assert stored is not None
+        self.assertEqual(stored["turn_count"], 0)
 
     async def test_direct_chat_rejects_character_mismatch(self):
         kai = Character("Kai", "Mage", "Tower", "Yo", slug="kai")

@@ -842,6 +842,101 @@
   animation: grimoire-mote-rise var(--mote-dur, 2.4s) ease-in-out var(--mote-delay, 0s) infinite;
 }
 
+/* Enchanted Companion Thinking / Quill Weaving Indicator */
+@keyframes grimoire-quill-write {
+  0%,
+  100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(3px, -2px) rotate(-10deg);
+  }
+  50% {
+    transform: translate(6px, 0px) rotate(4deg);
+  }
+  75% {
+    transform: translate(2px, -1.5px) rotate(-6deg);
+  }
+}
+
+@keyframes grimoire-ink-trace {
+  0% {
+    transform: scaleX(0.12);
+    opacity: 0.35;
+  }
+  55% {
+    transform: scaleX(1);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scaleX(0.12);
+    opacity: 0.35;
+  }
+}
+
+@keyframes grimoire-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.75) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(45deg);
+  }
+}
+
+@keyframes grimoire-text-sheen {
+  0% {
+    background-position: 180% 50%;
+  }
+  100% {
+    background-position: -80% 50%;
+  }
+}
+
+@keyframes grimoire-thinking-breathe {
+  0%,
+  100% {
+    box-shadow: 0 10px 26px -18px var(--think-aura);
+  }
+  50% {
+    box-shadow: 0 12px 30px -12px var(--think-aura), 0 0 16px -8px var(--think-aura);
+  }
+}
+
+.grimoire-thinking-box {
+  animation: grimoire-thinking-breathe 2.4s ease-in-out infinite;
+}
+
+.grimoire-thinking-quill {
+  animation: grimoire-quill-write 1.6s ease-in-out infinite;
+}
+
+.grimoire-thinking-ink {
+  transform-origin: left center;
+  animation: grimoire-ink-trace 1.6s ease-in-out infinite;
+}
+
+.grimoire-thinking-star {
+  animation: grimoire-star-twinkle 1.4s ease-in-out infinite;
+}
+
+.grimoire-thinking-text {
+  background-image: linear-gradient(
+    90deg,
+    var(--c-fg-muted) 0%,
+    var(--c-fg-primary) 45%,
+    var(--think-aura, var(--c-accent)) 55%,
+    var(--c-fg-muted) 100%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: grimoire-text-sheen 2.4s linear infinite;
+}
+
 /* Bespoke Grimoire icon hover micro-animations */
 .grimoire-door-leaf {
   transform-origin: 6px 12px;

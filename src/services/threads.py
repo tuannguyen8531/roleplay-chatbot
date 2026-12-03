@@ -276,7 +276,7 @@ def list_thread_documents(
 
 def delete_thread(thread_id: str, db: Database) -> dict[str, Any]:
     """Delete metadata, checkpoints, writes, and vector archive rows for a thread atomically."""
-    with character_activity():
+    with character_activity(exclusive=True):
         return _delete_thread(thread_id, db)
 
 

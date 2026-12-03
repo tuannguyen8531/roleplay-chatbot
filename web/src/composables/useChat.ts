@@ -34,6 +34,10 @@ export function useChat() {
 
   const activeThread = ref<ThreadResponse | null>(null)
   const messages = ref<ChatMessage[]>([])
+  const pendingReply = ref<{ threadId: string; text: string } | null>(null)
+  const streamingReply = computed(() =>
+    pendingReply.value?.threadId === activeThread.value?.thread_id ? pendingReply.value?.text ?? '' : '',
+  )
 
   const loadingInit = ref(false)
   const loadingThread = ref(false)
@@ -139,12 +143,23 @@ export function useChat() {
 
     const optimistic: ChatMessage = { role: 'human', content: trimmed }
     messages.value = [...messages.value, optimistic]
+    const optimisticMessages = messages.value
+    pendingReply.value = { threadId, text: '' }
 
     try {
-      const res = await api.sendMessage(threadId, trimmed)
-      messages.value = [...messages.value, { role: 'assistant', content: res.response }]
+      const res = await api.sendMessage(threadId, trimmed, (delta) => {
+        if (pendingReply.value) pendingReply.value.text += delta
+      })
 
       const now = new Date().toISOString()
+      if (activeThread.value?.thread_id === threadId) {
+        if (messages.value === optimisticMessages) {
+          messages.value = [...messages.value, { role: 'assistant', content: res.response }]
+        } else {
+          const saved = await api.getMessages(threadId)
+          if (activeThread.value?.thread_id === threadId) messages.value = saved
+        }
+      }
       if (activeThread.value?.thread_id === threadId) {
         activeThread.value = {
           ...activeThread.value,
@@ -158,10 +173,13 @@ export function useChat() {
       void refreshThreads().catch(() => {})
       return true
     } catch (err) {
-      messages.value = messages.value.slice(0, -1)
-      error.value = readError(err)
+      if (activeThread.value?.thread_id === threadId) {
+        if (messages.value === optimisticMessages) messages.value = messages.value.slice(0, -1)
+        error.value = readError(err)
+      }
       return false
     } finally {
+      pendingReply.value = null
       sending.value = false
     }
   }
@@ -249,6 +267,7 @@ export function useChat() {
     activeThread,
     activeCharacter,
     messages,
+    streamingReply,
     loadingInit,
     loadingThread,
     creatingThread,

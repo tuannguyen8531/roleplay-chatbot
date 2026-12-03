@@ -1,5 +1,6 @@
 """Shared conversation workflows for the CLI and HTTP adapters."""
 
+from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from typing import cast
 
@@ -57,8 +58,26 @@ def run_chat_turn(
     bg_executor: ThreadPoolExecutor | None = None,
 ) -> RoleplayState:
     """Run one user message through the graph and return the resulting state."""
+    events = chat_turn_events(
+        character=character, thread_id=thread_id, message=message, checkpointer=checkpointer, bg_executor=bg_executor
+    )
+    return cast(RoleplayState, next(events))
+
+
+def chat_turn_events(
+    *,
+    character: Character,
+    thread_id: str,
+    message: str,
+    checkpointer: BaseCheckpointSaver,
+    bg_executor: ThreadPoolExecutor | None = None,
+    stream: bool = False,
+) -> Generator[str | RoleplayState]:
+    """Yield streamed text, followed by the final persisted graph state."""
     graph = build_graph(checkpointer=checkpointer)
-    graph_config = cast(RunnableConfig, {"configurable": {"thread_id": thread_id}})
+    graph_config = RunnableConfig(
+        configurable={"thread_id": thread_id, "stream_reply": stream}, metadata={"character_slug": character.slug}
+    )
     graph_input = cast(
         RoleplayState,
         {
@@ -70,13 +89,15 @@ def run_chat_turn(
             "thread_id": thread_id,
         },
     )
-    result = cast(
-        RoleplayState,
-        graph.invoke(
-            graph_input,
-            config={**graph_config, "metadata": {"character_slug": character.slug}},
-        ),
-    )
+    if stream:
+        result = graph_input
+        for mode, value in graph.stream(graph_input, config=graph_config, stream_mode=["custom", "values"], durability="sync"):
+            if mode == "custom":
+                yield cast(str, value)
+            else:
+                result = cast(RoleplayState, value)
+    else:
+        result = cast(RoleplayState, graph.invoke(graph_input, config=graph_config))
 
     if bg_executor is not None and should_run_diary(result) == "diary":
         state_snapshot = cast(
@@ -93,7 +114,7 @@ def run_chat_turn(
         )
         bg_executor.submit(_run_diary_safe, state_snapshot)
 
-    return result
+    yield result
 
 
 def _run_diary_safe(state_snapshot: RoleplayState):

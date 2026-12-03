@@ -10,6 +10,12 @@ import type {
 } from './types'
 
 const API_BASE = '/api'
+const STREAM_MEDIA_TYPE = 'application/x-ndjson'
+
+type ChatEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'done'; result: SendMessageResponse }
+  | { type: 'error'; message: string }
 
 export class ApiError extends Error {
   status: number
@@ -21,7 +27,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function fetchResponse(path: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: {
@@ -51,11 +57,42 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(response.status, detail)
   }
 
+  return response
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetchResponse(path, init)
   if (response.status === 204) {
     return undefined as T
   }
 
   return (await response.json()) as T
+}
+
+async function readChatStream(response: Response, onDelta: (text: string) => void): Promise<SendMessageResponse> {
+  if (!response.body) throw new Error('The reply stream is unavailable.')
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+  let buffer = ''
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) throw new Error('The reply stream ended before completion.')
+      buffer += value
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        if (!line.trim()) continue
+        const event = JSON.parse(line) as ChatEvent
+        if (event.type === 'delta') onDelta(event.text)
+        if (event.type === 'done') return event.result
+        if (event.type === 'error') throw new Error(event.message)
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
 }
 
 export const api = {
@@ -111,10 +148,15 @@ export const api = {
     return request(`/threads/${encodeURIComponent(threadId)}/messages`)
   },
 
-  sendMessage(threadId: string, message: string): Promise<SendMessageResponse> {
-    return request(`/threads/${encodeURIComponent(threadId)}/messages`, {
+  async sendMessage(threadId: string, message: string, onDelta?: (text: string) => void): Promise<SendMessageResponse> {
+    const response = await fetchResponse(`/threads/${encodeURIComponent(threadId)}/messages`, {
       method: 'POST',
       body: JSON.stringify({ message }),
+      ...(onDelta ? { headers: { Accept: STREAM_MEDIA_TYPE } } : {}),
     })
+    if (onDelta && response.headers.get('content-type')?.startsWith(STREAM_MEDIA_TYPE)) {
+      return readChatStream(response, onDelta)
+    }
+    return response.json() as Promise<SendMessageResponse>
   },
 }

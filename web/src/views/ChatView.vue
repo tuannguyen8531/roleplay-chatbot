@@ -12,6 +12,7 @@ const props = defineProps<{
   thread: ThreadResponse
   character: CharacterDetail | null
   messages: ChatMessage[]
+  streamingReply: string
   loading: boolean
   sending: boolean
   creating: boolean
@@ -33,6 +34,21 @@ const arcana = computed(() => getCharacterArcana(props.thread.character_slug))
 const greetingText = computed(() => props.thread.greeting || props.character?.greeting || '')
 const draftWords = computed(() => countWords(draft.value))
 const draftTooLong = computed(() => draftWords.value > CHAT_MESSAGE_LIMITS.words)
+const displayMessages = computed(() => {
+  const items = props.messages.map((message, index) => ({
+    key: `msg-${index}`,
+    message,
+    streaming: false,
+  }))
+  if (props.streamingReply) {
+    items.push({
+      key: `stream-${props.messages.length}`,
+      message: { role: 'assistant', content: props.streamingReply },
+      streaming: true,
+    })
+  }
+  return items
+})
 
 async function scrollToBottom() {
   await nextTick()
@@ -42,9 +58,12 @@ async function scrollToBottom() {
 }
 
 watch(
-  () => [props.thread.thread_id, props.messages.length, props.sending],
-  () => {
-    void scrollToBottom()
+  () => [props.thread.thread_id, props.messages.length, props.sending, props.streamingReply],
+  (_, previous) => {
+    const el = scrollContainer.value
+    if (props.thread.thread_id !== previous?.[0] || !el || el.scrollHeight - el.scrollTop - el.clientHeight < 80) {
+      void scrollToBottom()
+    }
   },
   { immediate: true },
 )
@@ -248,20 +267,22 @@ function onKeydown(event: KeyboardEvent) {
               </div>
 
               <ChatMessageItem
-                v-for="(msg, index) in messages"
-                :key="index"
-                :message="msg"
+                v-for="item in displayMessages"
+                :key="item.key"
+                :message="item.message"
                 :character-name="thread.character_name"
                 :character-slug="thread.character_slug"
+                :streaming="item.streaming"
               />
 
-              <!-- Stream-ready thinking dialogue box -->
-              <div v-if="sending" class="mt-3.5 flex justify-start">
+              <!-- Enchanted Quill & Starlight Thinking Box -->
+              <div v-if="sending && !streamingReply.trim()" class="mt-3.5 flex justify-start" role="status">
                 <div
-                  class="relative rounded-2xl rounded-tl-sm border px-5 pb-4 pt-6 shadow-md"
+                  class="grimoire-thinking-box relative min-w-[240px] rounded-2xl rounded-tl-sm border px-5 pb-4 pt-6 shadow-md"
                   :style="{
-                    borderColor: `color-mix(in srgb, ${arcana.color} 42%, var(--c-border))`,
-                    backgroundImage: `linear-gradient(140deg, color-mix(in srgb, ${arcana.color} 11%, var(--c-base-deep)) 0%, var(--c-base-deep) 68%)`,
+                    '--think-aura': arcana.color,
+                    borderColor: `color-mix(in srgb, ${arcana.color} 48%, var(--c-border))`,
+                    backgroundImage: `linear-gradient(140deg, color-mix(in srgb, ${arcana.color} 14%, var(--c-base-deep)) 0%, var(--c-base-deep) 70%)`,
                   }"
                 >
                   <span
@@ -279,9 +300,30 @@ function onKeydown(event: KeyboardEvent) {
                     <ArcanaSigil :symbol="arcana.symbol" :size="16" variant="badge" />
                     <span>{{ thread.character_name }}</span>
                   </div>
-                  <div class="flex items-center gap-2.5 font-serif text-sm italic text-fg-muted">
-                    <span class="animate-pulse text-accent" aria-hidden="true">✦</span>
-                    <span>Composing a reply…</span>
+
+                  <div class="flex items-center gap-3.5">
+                    <!-- Animated writing quill tracing an arcane ink line -->
+                    <div class="relative flex h-8 w-8 shrink-0 items-center justify-center" :style="{ color: arcana.color }">
+                      <GrimoireIcon name="send" :size="20" class="grimoire-thinking-quill" />
+                      <span
+                        class="grimoire-thinking-ink absolute bottom-0.5 left-1 right-1 h-[1.5px] rounded-full"
+                        :style="{ backgroundColor: arcana.color }"
+                        aria-hidden="true"
+                      />
+                    </div>
+
+                    <div class="flex flex-col gap-0.5">
+                      <div class="flex items-center gap-2">
+                        <span class="grimoire-thinking-text font-serif text-[14.5px] italic tracking-wide">
+                          Weaving words in starlight
+                        </span>
+                        <span class="inline-flex items-center gap-1 text-[10px]" :style="{ color: arcana.color }" aria-hidden="true">
+                          <span class="grimoire-thinking-star" style="animation-delay: 0ms">✦</span>
+                          <span class="grimoire-thinking-star" style="animation-delay: 260ms">✦</span>
+                          <span class="grimoire-thinking-star" style="animation-delay: 520ms">✦</span>
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

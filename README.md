@@ -160,6 +160,12 @@ uv run serve
 Open the web interface at `http://localhost:8000`. The server serves the built
 frontend and the `/api` endpoints on the same origin.
 
+Live replies are enabled by default in the Ollama web UI. `STREAMING` in
+`.env` is read when creating `runtime/settings.json`. For an existing file,
+set its `"streaming"` field to change the behavior and restart the server.
+If that field is absent, streaming defaults to enabled. Each blank-line-separated
+paragraph appears as its own bubble. The complete reply is saved as one message.
+
 Open API docs:
 
 ```text

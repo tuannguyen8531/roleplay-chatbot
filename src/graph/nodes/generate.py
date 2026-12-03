@@ -8,6 +8,8 @@ This is the core node that:
 """
 
 from langchain_core.messages import SystemMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.config import get_stream_writer
 
 from src.models.state import RoleplayState
 from src.services.llm import get_llm
@@ -41,7 +43,7 @@ def _build_system_prompt(state: RoleplayState) -> str:
     return base_prompt
 
 
-def generate_node(state: RoleplayState) -> dict:
+def generate_node(state: RoleplayState, config: RunnableConfig) -> dict:
     """
     Generate a response from the character using the configured provider.
 
@@ -63,5 +65,8 @@ def generate_node(state: RoleplayState) -> dict:
     # Combine: [system_prompt, ...conversation_history]
     all_messages = [system_msg] + state["messages"]
 
-    response = llm.invoke(all_messages, character_slug=state.get("character_slug", ""), thread_id=state.get("thread_id", ""))
+    on_delta = get_stream_writer() if config.get("configurable", {}).get("stream_reply") else None
+    response = llm.invoke(
+        all_messages, character_slug=state.get("character_slug", ""), thread_id=state.get("thread_id", ""), on_delta=on_delta
+    )
     return {"messages": [response]}

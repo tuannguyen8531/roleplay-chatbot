@@ -24,6 +24,7 @@ from src.application.runtime import (
 )
 from src.config import config, ensure_settings_file
 from src.models.character import Character
+from src.models.state import RoleplayState
 from src.services.characters import get_character
 from src.services.database import Database
 from src.services.threads import (
@@ -137,6 +138,10 @@ def _run_message_for_character(
         checkpointer=runtime.checkpointer,
         bg_executor=runtime.bg_executor,
     )
+    return _finish_message(runtime, character, thread_id, result)
+
+
+def _finish_message(runtime: ApiRuntime, character: Character, thread_id: str, result: RoleplayState) -> SendMessageResponse:
     touch_thread_document(
         runtime.db,
         character,

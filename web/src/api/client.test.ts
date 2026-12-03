@@ -7,7 +7,9 @@ import {
   fitTraitsInRows,
   formatRelativeTime,
   isUserRole,
+  parseRoleplayBlocks,
   parseRoleplayProse,
+  splitRoleplayParagraphs,
 } from './format'
 
 afterEach(() => {
@@ -68,9 +70,47 @@ describe('parseRoleplayProse', () => {
       '*Aria rests her hand on Moonblade.*\\n\\n"A stranger in the Silverwood? Bold." *She tilts her head.* "Speak."'
     expect(extractOpeningQuote(greeting)).toBe('"A stranger in the Silverwood? Bold."')
   })
+
+  it('separates pure narration blocks from dialogue blocks and handles unclosed streaming actions', () => {
+    const sample = '*Aria draws Moonblade.*\\n\\n"Who goes there?"\\n\\n*She listens closely'
+    expect(parseRoleplayBlocks(sample, true)).toEqual([
+      { kind: 'narration', segments: [{ text: 'Aria draws Moonblade.', italic: true }] },
+      { kind: 'dialogue', segments: [{ text: '"Who goes there?"', italic: false }] },
+      { kind: 'narration', segments: [{ text: 'She listens closely', italic: true }] },
+    ])
+  })
 })
 
 describe('api client', () => {
+  it('reads split stream events and displays paragraphs without splitting the stored reply', async () => {
+    const result = { thread_id: 'aria-1', response: 'Chào bạn.\n\nMời vào.', turn_count: 1 }
+    const encoder = new TextEncoder()
+    const bytes = encoder.encode([
+      JSON.stringify({ type: 'delta', text: 'Chào bạn.\n' }),
+      JSON.stringify({ type: 'delta', text: '\nMời vào.' }),
+      JSON.stringify({ type: 'done', result }),
+      '',
+    ].join('\n'))
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        bytes.forEach((byte) => controller.enqueue(Uint8Array.of(byte)))
+        controller.close()
+      },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+      new Response(body, { headers: { 'Content-Type': 'application/x-ndjson' } }),
+    ))
+
+    let text = ''
+    const paragraphs: string[][] = []
+    const saved = await api.sendMessage('aria-1', 'Hello', (delta) => {
+      text += delta
+      paragraphs.push(splitRoleplayParagraphs(text))
+    })
+    expect(paragraphs).toEqual([['Chào bạn.'], ['Chào bạn.', 'Mời vào.']])
+    expect(saved).toEqual(result)
+  })
+
   it('calls /api endpoints and unwraps JSON responses', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

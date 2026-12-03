@@ -1,9 +1,19 @@
 """FastAPI thread routes for the roleplay chatbot."""
 
+import json
+import logging
+from collections.abc import Generator
+from contextlib import closing
+
+from anyio import CancelScope
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import StreamingResponse
+from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
 from src.api.dependencies import (
+    ApiRuntime,
     _character_or_404,
+    _finish_message,
     _run_message_for_character,
     _runtime,
     _thread_response_from_doc,
@@ -17,16 +27,20 @@ from src.api.schemas import (
     SendMessageResponse,
     ThreadResponse,
 )
-from src.application.chat import get_graph_state, get_thread_character, message_to_dict
+from src.application.chat import chat_turn_events, get_graph_state, get_thread_character, message_to_dict
+from src.config import config
 from src.services.threads import (
     create_thread_document,
     delete_thread,
     get_thread_document,
     list_thread_documents,
 )
+from src.utils.enums import Provider
 from src.utils.locks import character_activity
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+STREAM_MEDIA_TYPE = "application/x-ndjson"
 
 
 @router.post("/threads", response_model=ThreadResponse, status_code=201)
@@ -82,12 +96,56 @@ def get_thread_messages(thread_id: str, request: Request):
 @router.post("/threads/{thread_id}/messages", response_model=SendMessageResponse)
 def send_message(thread_id: str, payload: SendMessageRequest, request: Request):
     runtime = _runtime(request)
+    wants_stream = STREAM_MEDIA_TYPE in request.headers.get("accept", "")
     with character_activity():
         character = get_thread_character(thread_id, runtime.checkpointer, runtime.db)
         if character is None:
             raise HTTPException(status_code=404, detail=f"Thread or active character not found: {thread_id}")
 
-        return _run_message_for_character(runtime=runtime, character=character, thread_id=thread_id, message=payload.message)
+        if not (config.streaming and config.llm_provider == Provider.OLLAMA and wants_stream):
+            return _run_message_for_character(runtime=runtime, character=character, thread_id=thread_id, message=payload.message)
+
+    async def body():
+        events = _stream_message(runtime, thread_id, payload.message)
+        try:
+            async for event in iterate_in_threadpool(events):
+                yield event
+        finally:
+            with CancelScope(shield=True):
+                await run_in_threadpool(events.close)
+
+    return StreamingResponse(
+        body(), media_type=STREAM_MEDIA_TYPE, headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+    )
+
+
+def _stream_message(runtime: ApiRuntime, thread_id: str, message: str) -> Generator[str]:
+    try:
+        with character_activity():
+            character = get_thread_character(thread_id, runtime.checkpointer, runtime.db)
+            if character is None:
+                raise HTTPException(status_code=404, detail="Thread or active character not found")
+            with closing(
+                chat_turn_events(
+                    character=character,
+                    thread_id=thread_id,
+                    message=message,
+                    checkpointer=runtime.checkpointer,
+                    bg_executor=runtime.bg_executor,
+                    stream=True,
+                )
+            ) as events:
+                for event in events:
+                    if isinstance(event, str):
+                        yield json.dumps({"type": "delta", "text": event}) + "\n"
+                    else:
+                        result = _finish_message(runtime, character, thread_id, event)
+                        yield json.dumps({"type": "done", "result": result.model_dump()}) + "\n"
+    except HTTPException as error:
+        yield json.dumps({"type": "error", "message": error.detail}) + "\n"
+    except Exception:
+        logger.exception("Streaming chat failed for thread %s", thread_id)
+        yield json.dumps({"type": "error", "message": "The reply could not be completed."}) + "\n"
 
 
 @router.delete("/threads/{thread_id}", response_model=DeleteThreadResponse)

@@ -1,7 +1,7 @@
 """Shared chat-message conversion and HTTP transport."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from time import monotonic
 from typing import Any, TypedDict
@@ -28,14 +28,20 @@ class BaseProvider(ABC):
         self.model = model
 
     def invoke(
-        self, messages: Sequence[BaseMessage], *, call_type: str = "generate", character_slug: str = "", thread_id: str = ""
+        self,
+        messages: Sequence[BaseMessage],
+        *,
+        call_type: str = "generate",
+        character_slug: str = "",
+        thread_id: str = "",
+        on_delta: Callable[[str], None] | None = None,
     ) -> AIMessage:
         call = LogCall(call_type, character_slug=character_slug, thread_id=thread_id)
         try:
             turns: list[ChatTurn] = [
                 {"role": _ROLES[message.type], "content": message_content_to_text(message.content)} for message in messages
             ]
-            content = self.generate(turns, call)
+            content = self.generate(turns, call) if on_delta is None else self.generate_stream(turns, call, on_delta)
             if not content.strip():
                 raise RuntimeError(f"{type(self).__name__} returned no text for {self.model}")
             return AIMessage(content=content)
@@ -59,6 +65,11 @@ class BaseProvider(ABC):
 
     @abstractmethod
     def generate(self, messages: list[ChatTurn], call: LogCall) -> str: ...
+
+    def generate_stream(self, messages: list[ChatTurn], call: LogCall, on_delta: Callable[[str], None]) -> str:
+        content = self.generate(messages, call)
+        on_delta(content)
+        return content
 
     def post(self, url: str, payload: dict[str, Any], *, call: LogCall, headers: dict[str, str] | None = None) -> dict[str, Any]:
         details = {

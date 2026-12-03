@@ -231,6 +231,7 @@ onBeforeUnmount(() => {
           :thread="chat.activeThread.value"
           :character="chat.activeCharacter.value"
           :messages="chat.messages.value"
+          :streaming-reply="chat.streamingReply.value"
           :loading="chat.loadingThread.value"
           :sending="chat.sending.value"
           :creating="chat.creatingThread.value"

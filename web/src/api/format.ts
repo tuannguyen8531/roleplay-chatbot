@@ -3,37 +3,78 @@ export interface ProseSegment {
   italic: boolean
 }
 
+export interface RoleplayBlock {
+  kind: 'narration' | 'dialogue'
+  segments: ProseSegment[]
+}
+
+export function splitRoleplayParagraphs(raw: string): string[] {
+  return raw
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n')
+    .split(/\n(?:[^\S\n]*\n)+/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+}
+
+function parseInlineAsterisks(paragraph: string, allowUnclosedTail = false): ProseSegment[] {
+  const segments: ProseSegment[] = []
+  const pattern = /\*([^*]+)\*/g
+  let lastIndex = 0
+
+  for (const match of paragraph.matchAll(pattern)) {
+    const start = match.index ?? 0
+    if (start > lastIndex) {
+      segments.push({ text: paragraph.slice(lastIndex, start), italic: false })
+    }
+    segments.push({ text: match[1], italic: true })
+    lastIndex = start + match[0].length
+  }
+
+  if (lastIndex < paragraph.length) {
+    const rest = paragraph.slice(lastIndex)
+    if (allowUnclosedTail && /^\*[^*]+$/.test(rest.trimStart())) {
+      const leadingSpaces = rest.slice(0, rest.length - rest.trimStart().length)
+      if (leadingSpaces) segments.push({ text: leadingSpaces, italic: false })
+      segments.push({ text: rest.trimStart().slice(1), italic: true })
+    } else {
+      segments.push({ text: rest, italic: false })
+    }
+  }
+
+  return segments
+}
+
 /**
  * Split roleplay text into paragraphs and `*action*` italic spans without HTML injection.
  * Also normalizes escaped `\n` sequences present in some seed greetings.
  */
 export function parseRoleplayProse(raw: string): ProseSegment[][] {
-  const normalized = raw.replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim()
-  if (!normalized) return []
-
-  return normalized
-    .split(/\n{2,}/)
-    .map((paragraph) => {
-      const segments: ProseSegment[] = []
-      const pattern = /\*([^*]+)\*/g
-      let lastIndex = 0
-
-      for (const match of paragraph.matchAll(pattern)) {
-        const start = match.index ?? 0
-        if (start > lastIndex) {
-          segments.push({ text: paragraph.slice(lastIndex, start), italic: false })
-        }
-        segments.push({ text: match[1], italic: true })
-        lastIndex = start + match[0].length
-      }
-
-      if (lastIndex < paragraph.length) {
-        segments.push({ text: paragraph.slice(lastIndex), italic: false })
-      }
-
-      return segments
-    })
+  return splitRoleplayParagraphs(raw)
+    .map((paragraph) => parseInlineAsterisks(paragraph))
     .filter((segments) => segments.length > 0)
+}
+
+/**
+ * Classify each paragraph of an assistant roleplay turn into pure stage `narration`
+ * (only `*action*` spans, rendered outside dialogue bubbles) or spoken `dialogue`.
+ * When `streaming` is true, an unclosed `*action` at the end of the final paragraph
+ * is treated as narration immediately so bubbles never flicker mid-stream.
+ */
+export function parseRoleplayBlocks(raw: string, streaming = false): RoleplayBlock[] {
+  const paragraphs = splitRoleplayParagraphs(raw)
+  return paragraphs
+    .map((paragraph, idx) => {
+      const isLast = idx === paragraphs.length - 1
+      const segments = parseInlineAsterisks(paragraph, streaming && isLast)
+      const hasSpoken = segments.some((seg) => !seg.italic && seg.text.trim().length > 0)
+      const hasItalic = segments.some((seg) => seg.italic && seg.text.trim().length > 0)
+      return {
+        kind: hasItalic && !hasSpoken ? ('narration' as const) : ('dialogue' as const),
+        segments,
+      }
+    })
+    .filter((block) => block.segments.length > 0)
 }
 
 export function isUserRole(role: string): boolean {
