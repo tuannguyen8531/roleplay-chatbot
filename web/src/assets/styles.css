@@ -844,33 +844,42 @@
 
 /* Enchanted Companion Thinking / Quill Weaving Indicator */
 @keyframes grimoire-quill-write {
-  0%,
+  0% {
+    transform: translate(-4px, 0px) rotate(-6deg);
+  }
+  22% {
+    transform: translate(1px, -2.5px) rotate(-12deg);
+  }
+  44% {
+    transform: translate(6px, 0.5px) rotate(-2deg);
+  }
+  66% {
+    transform: translate(10px, -2px) rotate(-10deg);
+  }
+  85% {
+    transform: translate(12px, -3px) rotate(4deg);
+  }
   100% {
-    transform: translate(0px, 0px) rotate(0deg);
-  }
-  25% {
-    transform: translate(3px, -2px) rotate(-10deg);
-  }
-  50% {
-    transform: translate(6px, 0px) rotate(4deg);
-  }
-  75% {
-    transform: translate(2px, -1.5px) rotate(-6deg);
+    transform: translate(-4px, 0px) rotate(-6deg);
   }
 }
 
 @keyframes grimoire-ink-trace {
   0% {
-    transform: scaleX(0.12);
-    opacity: 0.35;
+    stroke-dashoffset: 58;
+    opacity: 0.25;
   }
-  55% {
-    transform: scaleX(1);
-    opacity: 0.9;
+  68% {
+    stroke-dashoffset: 0;
+    opacity: 0.95;
+  }
+  88% {
+    stroke-dashoffset: 0;
+    opacity: 0.6;
   }
   100% {
-    transform: scaleX(0.12);
-    opacity: 0.35;
+    stroke-dashoffset: -58;
+    opacity: 0;
   }
 }
 
@@ -910,12 +919,11 @@
 }
 
 .grimoire-thinking-quill {
-  animation: grimoire-quill-write 1.6s ease-in-out infinite;
+  animation: grimoire-quill-write 1.85s ease-in-out infinite;
 }
 
 .grimoire-thinking-ink {
-  transform-origin: left center;
-  animation: grimoire-ink-trace 1.6s ease-in-out infinite;
+  animation: grimoire-ink-trace 1.85s ease-in-out infinite;
 }
 
 .grimoire-thinking-star {

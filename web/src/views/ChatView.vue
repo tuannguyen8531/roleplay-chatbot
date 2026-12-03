@@ -29,6 +29,7 @@ const emit = defineEmits<{
 const draft = ref('')
 const showLoreOverlay = ref(false)
 const scrollContainer = ref<HTMLElement | null>(null)
+const showScrollBottom = ref(false)
 
 const arcana = computed(() => getCharacterArcana(props.thread.character_slug))
 const greetingText = computed(() => props.thread.greeting || props.character?.greeting || '')
@@ -50,19 +51,37 @@ const displayMessages = computed(() => {
   return items
 })
 
-async function scrollToBottom() {
-  await nextTick()
-  if (scrollContainer.value) {
-    scrollContainer.value.scrollTop = scrollContainer.value.scrollHeight
+function updateScrollBottomState() {
+  const el = scrollContainer.value
+  if (!el) {
+    showScrollBottom.value = false
+    return
   }
+  showScrollBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight > 120
+}
+
+async function scrollToBottom(behavior: ScrollBehavior = 'auto') {
+  await nextTick()
+  const el = scrollContainer.value
+  if (!el) return
+  if (behavior === 'smooth') {
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+  } else {
+    el.scrollTop = el.scrollHeight
+  }
+  updateScrollBottomState()
 }
 
 watch(
-  () => [props.thread.thread_id, props.messages.length, props.sending, props.streamingReply],
-  (_, previous) => {
+  () => [props.thread.thread_id, props.loading, props.messages.length, props.sending, props.streamingReply],
+  ([threadId, loading], previous) => {
     const el = scrollContainer.value
-    if (props.thread.thread_id !== previous?.[0] || !el || el.scrollHeight - el.scrollTop - el.clientHeight < 80) {
-      void scrollToBottom()
+    const switchedThread = threadId !== previous?.[0]
+    const finishedLoading = previous?.[1] === true && loading === false
+    if (switchedThread || finishedLoading || !el || el.scrollHeight - el.scrollTop - el.clientHeight < 96) {
+      void scrollToBottom('auto')
+    } else {
+      void nextTick(updateScrollBottomState)
     }
   },
   { immediate: true },
@@ -226,7 +245,11 @@ function onKeydown(event: KeyboardEvent) {
         </Transition>
 
         <!-- Dialogue Stream -->
-        <div ref="scrollContainer" class="relative z-10 flex-1 overflow-y-auto px-4 py-6 sm:px-7">
+        <div
+          ref="scrollContainer"
+          class="relative z-10 flex-1 overflow-y-auto px-4 py-6 sm:px-7"
+          @scroll.passive="updateScrollBottomState"
+        >
           <div class="mx-auto flex max-w-3xl flex-col gap-6">
             <div v-if="loading" class="flex items-center justify-center gap-2.5 py-16 text-sm text-fg-muted">
               <Loader2 :size="18" class="animate-spin text-accent" />
@@ -302,14 +325,25 @@ function onKeydown(event: KeyboardEvent) {
                   </div>
 
                   <div class="flex items-center gap-3.5">
-                    <!-- Animated writing quill tracing an arcane ink line -->
-                    <div class="relative flex h-8 w-8 shrink-0 items-center justify-center" :style="{ color: arcana.color }">
-                      <GrimoireIcon name="send" :size="20" class="grimoire-thinking-quill" />
-                      <span
-                        class="grimoire-thinking-ink absolute bottom-0.5 left-1 right-1 h-[1.5px] rounded-full"
-                        :style="{ backgroundColor: arcana.color }"
+                    <!-- Animated writing quill tracing a flowing calligraphic ink script -->
+                    <div class="relative flex h-8 w-10 shrink-0 items-center justify-center" :style="{ color: arcana.color }">
+                      <GrimoireIcon name="send" :size="19" class="grimoire-thinking-quill -translate-y-0.5" />
+                      <svg
+                        class="pointer-events-none absolute -bottom-0.5 left-0 h-3 w-10 overflow-visible"
+                        viewBox="0 0 40 12"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.35"
+                        stroke-linecap="round"
                         aria-hidden="true"
-                      />
+                      >
+                        <path
+                          class="grimoire-thinking-ink"
+                          d="M2 8.5 C 5.5 2.5, 9.5 10.5, 13.5 5.5 C 17.5 1, 21.5 10.5, 25.5 5.5 C 29.5 2, 33.5 9.5, 38 6"
+                          stroke-dasharray="58"
+                          stroke-dashoffset="58"
+                        />
+                      </svg>
                     </div>
 
                     <div class="flex flex-col gap-0.5">
@@ -330,6 +364,50 @@ function onKeydown(event: KeyboardEvent) {
             </template>
           </div>
         </div>
+
+        <!-- Floating Diamond-Backed Arcane Scroll-Down Seal -->
+        <Transition
+          enter-active-class="transition duration-220 ease-out"
+          enter-from-class="translate-y-3 opacity-0 scale-85"
+          enter-to-class="translate-y-0 opacity-100 scale-100"
+          leave-active-class="transition duration-150 ease-in"
+          leave-from-class="translate-y-0 opacity-100 scale-100"
+          leave-to-class="translate-y-2 opacity-0 scale-90"
+        >
+          <button
+            v-if="showScrollBottom && !loading"
+            type="button"
+            class="group absolute bottom-5 right-6 z-20 flex h-11 w-11 items-center justify-center transition-transform duration-200 hover:-translate-y-0.5"
+            aria-label="Descend to latest words"
+            title="Descend to latest words"
+            @click="scrollToBottom('smooth')"
+          >
+            <!-- Rotated diamond filigree backdrop -->
+            <span
+              class="pointer-events-none absolute h-9 w-9 rotate-45 rounded-[10px] border transition-all duration-200 group-hover:scale-105"
+              :style="{
+                borderColor: arcana.color,
+                backgroundColor: 'var(--c-surface)',
+                backgroundImage: `radial-gradient(circle at 30% 25%, ${arcana.soft}, var(--c-base-deep) 82%)`,
+                boxShadow: `0 10px 24px -8px ${arcana.color}, inset 0 0 0 1px color-mix(in srgb, ${arcana.color} 35%, transparent)`,
+              }"
+              aria-hidden="true"
+            />
+            <!-- Inner hairline diamond ring -->
+            <span
+              class="pointer-events-none absolute h-7 w-7 rotate-45 rounded-[7px] border opacity-45 transition-opacity duration-200 group-hover:opacity-85"
+              :style="{ borderColor: arcana.color }"
+              aria-hidden="true"
+            />
+            <!-- Carved downward spear-arrow -->
+            <GrimoireIcon
+              name="back"
+              :size="15"
+              class="relative z-10 -rotate-90 transition-transform duration-200 group-hover:translate-y-0.5"
+              :style="{ color: arcana.color }"
+            />
+          </button>
+        </Transition>
       </div>
 
       <!-- Error Banner -->
