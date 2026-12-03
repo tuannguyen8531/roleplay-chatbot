@@ -54,51 +54,60 @@
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --c-base: #f6f0e2;
-  --c-base-deep: #ede4d1;
-  --c-surface: #fffcf5;
-  --c-elevated: #f3ebda;
-  --c-active: #e9dec8;
+  /* Matched directly to the antique vellum parchment scroll aesthetic */
+  --c-base: #e7d7b7;
+  --c-base-deep: #dec9a0;
+  --c-surface: #efe1c1;
+  --c-elevated: #e5d2aa;
+  --c-active: #dac394;
 
-  --c-border: rgba(173, 126, 42, 0.36);
-  --c-border-soft: rgba(173, 126, 42, 0.17);
-  --c-border-hover: rgba(173, 126, 42, 0.6);
+  --c-border: rgba(110, 74, 34, 0.44);
+  --c-border-soft: rgba(110, 74, 34, 0.23);
+  --c-border-hover: rgba(132, 92, 42, 0.72);
 
-  --c-fg-primary: #221d2d;
-  --c-fg-secondary: #504963;
-  --c-fg-muted: #7b728e;
+  --c-fg-primary: #271b12;
+  --c-fg-secondary: #59412d;
+  --c-fg-muted: #7a5e44;
 
-  --c-accent: #a9761d;
-  --c-accent-hover: #8f6215;
-  --c-accent-subtle: rgba(169, 118, 29, 0.13);
-  --c-on-accent: #fffcf5;
+  --c-accent: #8c5a14;
+  --c-accent-hover: #70450c;
+  --c-accent-subtle: rgba(140, 90, 20, 0.14);
+  --c-on-accent: #fdf6e7;
 
-  --c-ok: #1f8a70;
-  --c-warn: #b58225;
-  --c-danger: #c73b4a;
-  --c-danger-subtle: rgba(199, 59, 74, 0.1);
+  --c-ok: #4a663f;
+  --c-warn: #8c5a14;
+  --c-danger: #94232d;
+  --c-danger-subtle: rgba(148, 35, 45, 0.12);
 
-  --arcana-0: #1a8a6c;
-  --arcana-0-soft: rgba(26, 138, 108, 0.16);
-  --arcana-1: #cc4c37;
-  --arcana-1-soft: rgba(204, 76, 55, 0.15);
-  --arcana-2: #4658c7;
-  --arcana-2-soft: rgba(70, 88, 199, 0.15);
-  --arcana-3: #b07a14;
-  --arcana-3-soft: rgba(176, 122, 20, 0.16);
-  --arcana-4: #b83d76;
-  --arcana-4-soft: rgba(184, 61, 118, 0.15);
-  --arcana-5: #1f74a8;
-  --arcana-5-soft: rgba(31, 116, 168, 0.15);
-  --arcana-6: #7c42b8;
-  --arcana-6-soft: rgba(124, 66, 184, 0.15);
-  --arcana-7: #c4681d;
-  --arcana-7-soft: rgba(196, 104, 29, 0.15);
+  /* Unified woodblock sepia & antique bronze-gold manuscript ink palette */
+  --arcana-0: #6b451c;
+  --arcana-0-soft: rgba(107, 69, 28, 0.14);
+  --arcana-1: #8c5a14;
+  --arcana-1-soft: rgba(140, 90, 20, 0.15);
+  --arcana-2: #593b1f;
+  --arcana-2-soft: rgba(89, 59, 31, 0.14);
+  --arcana-3: #7f5116;
+  --arcana-3-soft: rgba(127, 81, 22, 0.15);
+  --arcana-4: #6e4821;
+  --arcana-4-soft: rgba(110, 72, 33, 0.14);
+  --arcana-5: #845415;
+  --arcana-5-soft: rgba(132, 84, 21, 0.15);
+  --arcana-6: #5f3e20;
+  --arcana-6-soft: rgba(95, 62, 32, 0.14);
+  --arcana-7: #784c19;
+  --arcana-7-soft: rgba(120, 76, 25, 0.15);
 
   --c-bg-glow:
-    radial-gradient(ellipse at 20% 0%, rgba(181, 130, 37, 0.11), transparent 50%),
-    radial-gradient(ellipse at 85% 15%, rgba(79, 93, 199, 0.08), transparent 46%),
-    radial-gradient(ellipse at 50% 100%, rgba(31, 138, 112, 0.07), transparent 50%);
+    radial-gradient(ellipse at 18% 12%, rgba(255, 250, 236, 0.58), transparent 52%),
+    radial-gradient(ellipse at 85% 88%, rgba(164, 118, 60, 0.24), transparent 58%),
+    radial-gradient(ellipse at 50% 50%, transparent 56%, rgba(112, 74, 32, 0.18) 100%),
+    repeating-linear-gradient(
+      0deg,
+      rgba(120, 84, 42, 0.032) 0px,
+      rgba(120, 84, 42, 0.032) 1px,
+      transparent 1px,
+      transparent 4px
+    );
 }
 
 @theme inline {
@@ -943,6 +952,58 @@
   -webkit-background-clip: text;
   color: transparent;
   animation: grimoire-text-sheen 2.4s linear infinite;
+}
+
+/* Celestial Eclipse / Dawn Theme Switch Transition */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 1;
+}
+
+@keyframes theme-celestial-sigil {
+  0% {
+    opacity: 0;
+    transform: scale(0.42) rotate(-28deg);
+    filter: blur(4px);
+  }
+  30% {
+    opacity: 0.42;
+    transform: scale(1.02) rotate(0deg);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.48) rotate(24deg);
+    filter: blur(7px);
+  }
+}
+
+@keyframes theme-celestial-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.25);
+  }
+  30% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+}
+
+.grimoire-theme-sigil {
+  animation: theme-celestial-sigil 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.grimoire-theme-ring {
+  border: 1.5px solid currentColor;
+  animation: theme-celestial-ring 820ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Bespoke Grimoire icon hover micro-animations */

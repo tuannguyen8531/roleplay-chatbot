@@ -89,8 +89,73 @@ function applyTheme(next: 'dark' | 'light') {
   localStorage.setItem('roleplay-theme', next)
 }
 
-function toggleTheme() {
-  applyTheme(theme.value === 'dark' ? 'light' : 'dark')
+interface ThemeBurst {
+  id: number
+  target: 'dark' | 'light'
+}
+
+const themeBurst = ref<ThemeBurst | null>(null)
+let themeBurstSeq = 0
+let themeBurstTimer: number | null = null
+
+function triggerThemeBurst(target: 'dark' | 'light') {
+  if (themeBurstTimer !== null) {
+    window.clearTimeout(themeBurstTimer)
+  }
+  themeBurstSeq += 1
+  themeBurst.value = { id: themeBurstSeq, target }
+  themeBurstTimer = window.setTimeout(() => {
+    themeBurst.value = null
+    themeBurstTimer = null
+  }, 840)
+}
+
+function toggleTheme(event?: MouseEvent) {
+  const next: 'dark' | 'light' = theme.value === 'dark' ? 'light' : 'dark'
+  triggerThemeBurst(next)
+
+  const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const startTransition = (
+    document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> }
+    }
+  ).startViewTransition
+
+  if (!startTransition || prefersReduced) {
+    applyTheme(next)
+    return
+  }
+
+  const targetEl = event?.currentTarget as HTMLElement | null
+  const rect = targetEl?.getBoundingClientRect()
+  const x = rect ? rect.left + rect.width / 2 : window.innerWidth - 36
+  const y = rect ? rect.top + rect.height / 2 : 36
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y),
+  )
+
+  const transition = startTransition.call(document, () => {
+    applyTheme(next)
+  })
+
+  transition.ready.then(() => {
+    document.documentElement.animate(
+      {
+        clipPath: [
+          `circle(0px at ${x}px ${y}px)`,
+          `circle(${endRadius}px at ${x}px ${y}px)`,
+        ],
+      },
+      {
+        duration: 760,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        pseudoElement: '::view-transition-new(root)',
+      },
+    )
+  }).catch(() => {
+    // Fallback gracefully if view transition is interrupted
+  })
 }
 
 function openCreateModal() {
@@ -161,6 +226,9 @@ onBeforeUnmount(() => {
   if (introTimer !== null) {
     window.clearTimeout(introTimer)
   }
+  if (themeBurstTimer !== null) {
+    window.clearTimeout(themeBurstTimer)
+  }
   window.removeEventListener('keydown', onKeydown)
 })
 </script>
@@ -213,9 +281,9 @@ onBeforeUnmount(() => {
 
           <button
             type="button"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-soft text-accent transition-colors hover:border-accent hover:bg-accent-subtle"
+            class="group inline-flex h-9 w-9 items-center justify-center rounded-full border border-border-soft text-accent transition-all duration-200 hover:rotate-12 hover:border-accent hover:bg-accent-subtle"
             :aria-label="theme === 'dark' ? 'Switch to daylight parchment theme' : 'Switch to astral night theme'"
-            @click="toggleTheme"
+            @click="toggleTheme($event)"
           >
             <GrimoireIcon v-if="theme === 'dark'" name="sun" :size="17" />
             <GrimoireIcon v-else name="moon" :size="17" />
@@ -284,6 +352,20 @@ onBeforeUnmount(() => {
         "
       >
         <ArcanaSigil :symbol="portalBurst.symbol" :size="320" />
+      </div>
+    </div>
+
+    <!-- Non-blocking Celestial Dawn / Astral Night Theme Switch Sigil -->
+    <div
+      v-if="themeBurst"
+      :key="themeBurst.id"
+      class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center overflow-hidden"
+      :style="{ color: themeBurst.target === 'light' ? '#8c5a14' : '#e6b85c' }"
+      aria-hidden="true"
+    >
+      <div class="grimoire-theme-ring absolute h-56 w-56 rounded-full" />
+      <div class="grimoire-theme-sigil">
+        <ArcanaSigil :symbol="themeBurst.target === 'light' ? 'solstice' : 'watchtower'" :size="260" />
       </div>
     </div>
 

@@ -22,26 +22,26 @@ const leadTrait = computed(() => props.detail?.traits[0] ?? null)
 <template>
   <button
     type="button"
-    class="group relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border px-3 py-4 text-center transition-all duration-200 hover:-translate-y-1"
-    :class="selected ? '-translate-y-0.5 shadow-lg' : ''"
+    class="group relative flex flex-col items-center gap-2 overflow-hidden rounded-2xl border bg-surface px-3 py-4 text-center transition-all duration-200 hover:-translate-y-1"
+    :class="selected ? '-translate-y-0.5' : ''"
     :style="{
-      borderColor: selected ? arcana.color : `color-mix(in srgb, ${arcana.color} 38%, transparent)`,
+      borderColor: selected ? arcana.color : `color-mix(in srgb, ${arcana.color} 34%, transparent)`,
       backgroundImage: selected
-        ? `linear-gradient(175deg, ${arcana.soft} 0%, color-mix(in srgb, ${arcana.color} 10%, var(--c-surface)) 58%, var(--c-surface) 100%)`
-        : `linear-gradient(175deg, color-mix(in srgb, ${arcana.color} 16%, var(--c-surface)) 0%, var(--c-surface) 64%)`,
+        ? `linear-gradient(180deg, ${arcana.soft} 0%, var(--c-surface) 70%)`
+        : 'none',
       boxShadow: selected
-        ? `0 14px 30px -14px ${arcana.color}, inset 0 1px 0 color-mix(in srgb, ${arcana.color} 45%, transparent)`
-        : `0 6px 18px -14px ${arcana.color}`,
+        ? `0 0 0 1px color-mix(in srgb, ${arcana.color} 45%, transparent)`
+        : 'none',
     }"
     :aria-pressed="selected"
     @click="emit('select', character.slug)"
   >
     <!-- Top color aura crest bar -->
     <span
-      class="pointer-events-none absolute inset-x-0 top-0 h-[3px] transition-opacity"
+      class="pointer-events-none absolute inset-x-0 top-0 h-[2px] transition-opacity"
       :style="{
         background: `linear-gradient(90deg, transparent, ${arcana.color}, transparent)`,
-        opacity: selected ? 1 : 0.65,
+        opacity: selected ? 0.85 : 0.3,
       }"
       aria-hidden="true"
     />
