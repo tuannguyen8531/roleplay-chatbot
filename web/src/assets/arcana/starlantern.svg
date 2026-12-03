@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g class="arcana-ring">
+    <circle cx="60" cy="60" r="55.0" stroke-width="2.6" fill="none" />
+    <circle cx="60" cy="60" r="45.2" stroke-width="2.1" fill="none" />
+    <line x1="26.41" y1="90.24" x2="19.13" y2="96.8" stroke-width="1.8" />
+    <path d="M 18.85 93.56 A 53.1 53.1 0 0 1 7.84 69.95 L 13.73 68.83 A 47.1 47.1 0 0 0 23.5 89.77 Z" stroke-width="1.35" fill="none" />
+    <path d="M 18.22 87.65 A 50.1 50.1 0 0 1 11.96 74.23" stroke-width="1.2" fill="none" />
+    <line x1="15.24" y1="66.29" x2="5.54" y2="67.65" stroke-width="1.8" />
+    <circle cx="9.99" cy="63.08" r="1.05" fill="currentColor" stroke="none" />
+    <circle cx="9.9" cy="60.0" r="1.55" fill="currentColor" stroke="none" />
+    <circle cx="9.99" cy="56.92" r="1.05" fill="currentColor" stroke="none" />
+    <line x1="15.24" y1="53.71" x2="5.54" y2="52.35" stroke-width="1.8" />
+    <path d="M 7.84 50.05 A 53.1 53.1 0 0 1 15.57 30.92 L 20.59 34.21 A 47.1 47.1 0 0 0 13.73 51.17 Z" stroke-width="1.35" fill="none" />
+    <circle cx="11.94" cy="45.85" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="15.6" cy="36.79" r="1.2" fill="currentColor" stroke="none" />
+    <line x1="23.43" y1="33.43" x2="15.5" y2="27.67" stroke-width="1.8" />
+    <line x1="25.26" y1="30.15" x2="18.74" y2="24.55" stroke-width="1.15" />
+    <line x1="27.8" y1="27.43" x2="21.76" y2="21.31" stroke-width="1.15" />
+    <line x1="30.95" y1="25.37" x2="24.65" y2="17.87" stroke-width="1.8" />
+    <path d="M 27.9 17.7 A 53.1 53.1 0 0 1 50.05 7.84 L 51.17 13.73 A 47.1 47.1 0 0 0 31.52 22.48 Z" stroke-width="1.35" fill="none" />
+    <circle cx="35.62" cy="16.23" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="53.71" y1="15.24" x2="52.35" y2="5.54" stroke-width="1.8" />
+    <path d="M 54.81 7.05 A 53.2 53.2 0 0 1 67.04 7.27 L 66.22 13.41 A 47.0 47.0 0 0 0 55.41 13.22 Z" stroke-width="1.2" fill="none" />
+    <line x1="55.71" y1="12.89" x2="66.63" y2="7.52" stroke-width="1.15" />
+    <line x1="55.21" y1="7.32" x2="65.93" y2="13.07" stroke-width="1.15" />
+    <line x1="67.85" y1="15.49" x2="69.55" y2="5.84" stroke-width="1.8" />
+    <path d="M 71.76 8.22 A 53.1 53.1 0 0 1 89.08 15.57 L 85.79 20.59 A 47.1 47.1 0 0 0 70.43 14.07 Z" stroke-width="1.35" fill="none" />
+    <path d="M 74.23 11.96 A 50.1 50.1 0 0 1 84.67 16.4" stroke-width="1.2" fill="none" />
+    <line x1="86.57" y1="23.43" x2="92.33" y2="15.5" stroke-width="1.8" />
+    <line x1="90.25" y1="25.61" x2="95.93" y2="19.15" stroke-width="1.15" />
+    <line x1="93.31" y1="28.57" x2="99.57" y2="22.67" stroke-width="1.15" />
+    <line x1="95.62" y1="32.17" x2="103.34" y2="26.14" stroke-width="1.8" />
+    <path d="M 103.39 29.39 A 53.1 53.1 0 0 1 112.91 55.56 L 106.93 56.06 A 47.1 47.1 0 0 0 98.49 32.85 Z" stroke-width="1.35" fill="none" />
+    <circle cx="105.12" cy="38.23" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="105.17" y1="58.42" x2="114.97" y2="58.08" stroke-width="1.8" />
+    <circle cx="110.07" cy="61.68" r="1.05" fill="currentColor" stroke="none" />
+    <circle cx="109.91" cy="64.37" r="1.55" fill="currentColor" stroke="none" />
+    <circle cx="109.6" cy="67.04" r="1.05" fill="currentColor" stroke="none" />
+    <line x1="104.21" y1="69.4" x2="113.8" y2="71.44" stroke-width="1.8" />
+    <path d="M 111.34 73.56 A 53.1 53.1 0 0 1 102.3 92.1 L 97.52 88.48 A 47.1 47.1 0 0 0 105.54 72.03 Z" stroke-width="1.35" fill="none" />
+    <circle cx="106.61" cy="78.38" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="94.63" y1="89.05" x2="102.13" y2="95.35" stroke-width="1.8" />
+    <line x1="92.67" y1="92.1" x2="98.8" y2="98.13" stroke-width="1.15" />
+    <line x1="90.05" y1="94.57" x2="95.69" y2="101.06" stroke-width="1.15" />
+    <line x1="87.24" y1="96.82" x2="92.36" y2="103.73" stroke-width="1.15" />
+    <line x1="83.95" y1="98.33" x2="89.15" y2="106.64" stroke-width="1.8" />
+    <path d="M 85.91 106.35 A 53.1 53.1 0 0 1 64.44 112.91 L 63.94 106.93 A 47.1 47.1 0 0 0 82.98 101.11 Z" stroke-width="1.35" fill="none" />
+    <circle cx="79.58" cy="106.12" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="69.56" cy="109.18" r="1.2" fill="currentColor" stroke="none" />
+    <line x1="61.58" y1="105.17" x2="61.92" y2="114.97" stroke-width="1.8" />
+    <path d="M 59.63 113.2 A 53.2 53.2 0 0 1 51.13 112.45 L 52.16 106.34 A 47.0 47.0 0 0 0 59.67 107.0 Z" stroke-width="1.2" fill="none" />
+    <line x1="59.34" y1="107.3" x2="51.54" y2="112.22" stroke-width="1.15" />
+    <line x1="59.26" y1="112.89" x2="52.44" y2="106.69" stroke-width="1.15" />
+    <line x1="50.6" y1="104.21" x2="48.56" y2="113.8" stroke-width="1.8" />
+    <path d="M 46.44 111.34 A 53.1 53.1 0 0 1 32.49 105.42 L 35.6 100.29 A 47.1 47.1 0 0 0 47.97 105.54 Z" stroke-width="1.35" fill="none" />
+    <circle cx="43.29" cy="107.23" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="34.72" y1="97.47" x2="29.24" y2="105.6" stroke-width="1.8" />
+    <line x1="31.38" y1="95.76" x2="26.01" y2="102.48" stroke-width="1.15" />
+    <line x1="28.57" y1="93.31" x2="22.67" y2="99.57" stroke-width="1.15" />
+    <path d="M 35.91 21.75 L 38.9 23.45 L 38.92 20.02" stroke-width="1.25" fill="none" />
+    <path d="M 98.25 35.91 L 96.55 38.9 L 99.98 38.92" stroke-width="1.25" fill="none" />
+    <path d="M 84.09 98.25 L 81.1 96.55 L 81.08 99.98" stroke-width="1.25" fill="none" />
+    <path d="M 21.75 84.09 L 23.45 81.1 L 20.02 81.08" stroke-width="1.25" fill="none" />
+  </g>
+  <g class="arcana-glyph">
+    <!-- Curved mystic crook / suspension ring -->
+    <path d="M 60 28 C 60 24, 67 24, 67 29 C 67 33, 60 34, 60 37" stroke-width="2.2" fill="none" />
+    <!-- Lantern dome & top cap -->
+    <path d="M 47 46 C 48 39, 53 37, 60 37 C 67 37, 72 39, 73 46 Z" stroke-width="2.2" fill="none" />
+    <path d="M 52 46 L 54 39 M 68 46 L 66 39 M 60 46 L 60 37" stroke-width="1.15" />
+    <!-- Bold hexagonal lantern body with double frame -->
+    <path d="M 44 46 L 76 46 L 72 78 L 48 78 Z" stroke-width="2.5" fill="none" />
+    <path d="M 48 49 L 72 49 L 69 75 L 51 75 Z" stroke-width="1.2" fill="none" />
+    <!-- Lantern base finial -->
+    <path d="M 46 78 L 74 78 L 68 85 L 52 85 Z" stroke-width="2.1" fill="none" />
+    <path d="M 56 85 L 60 92 L 64 85" stroke-width="2.0" fill="none" />
+    <!-- Carved Six-Pointed Star (Seal of Solomon) inside lantern -->
+    <polygon points="60,52 68.5,67 51.5,67" stroke-width="1.9" fill="none" />
+    <polygon points="60,72 68.5,57 51.5,57" stroke-width="1.9" fill="none" />
+    <circle cx="60" cy="62" r="2.0" fill="currentColor" stroke="none" />
+    <!-- Piercing starlight ray ticks outside lantern -->
+    <path d="M 35 62 L 42 62 M 78 62 L 85 62 M 37 52 L 42 54 M 83 52 L 78 54 M 37 72 L 42 70 M 83 72 L 78 70" stroke-width="1.5" />
+  </g>
+</svg>

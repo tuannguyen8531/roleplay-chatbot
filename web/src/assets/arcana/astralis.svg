@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g class="arcana-ring">
+    <circle cx="60" cy="60" r="55.0" stroke-width="2.6" fill="none" />
+    <circle cx="60" cy="60" r="45.2" stroke-width="2.1" fill="none" />
+    <line x1="19.73" y1="39.48" x2="10.99" y2="35.03" stroke-width="1.8" />
+    <line x1="20.85" y1="36.24" x2="13.49" y2="31.78" stroke-width="1.15" />
+    <line x1="22.71" y1="33.4" x2="15.71" y2="28.41" stroke-width="1.15" />
+    <line x1="24.79" y1="30.71" x2="18.18" y2="25.21" stroke-width="1.15" />
+    <line x1="27.05" y1="28.18" x2="20.87" y2="22.21" stroke-width="1.15" />
+    <line x1="29.5" y1="25.83" x2="23.78" y2="19.41" stroke-width="1.15" />
+    <line x1="32.12" y1="23.66" x2="26.88" y2="16.84" stroke-width="1.15" />
+    <line x1="34.89" y1="21.7" x2="30.17" y2="14.51" stroke-width="1.15" />
+    <line x1="38.09" y1="20.47" x2="33.34" y2="11.9" stroke-width="1.8" />
+    <path d="M 36.56 12.36 A 53.1 53.1 0 0 1 45.54 8.91 L 47.18 14.68 A 47.1 47.1 0 0 0 39.21 17.74 Z" stroke-width="1.35" fill="none" />
+    <circle cx="39.97" cy="14.08" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="49.83" y1="15.96" x2="47.63" y2="6.41" stroke-width="1.8" />
+    <path d="M 50.21 7.71 A 53.2 53.2 0 0 1 71.61 8.08 L 70.25 14.13 A 47.0 47.0 0 0 0 51.35 13.8 Z" stroke-width="1.2" fill="none" />
+    <line x1="51.62" y1="13.45" x2="71.18" y2="8.29" stroke-width="1.15" />
+    <line x1="50.63" y1="7.94" x2="70.0" y2="13.77" stroke-width="1.15" />
+    <line x1="71.7" y1="16.34" x2="74.24" y2="6.87" stroke-width="1.8" />
+    <path d="M 76.23 9.44 A 53.1 53.1 0 0 1 83.44 12.36 L 80.79 17.74 A 47.1 47.1 0 0 0 74.4 15.15 Z" stroke-width="1.35" fill="none" />
+    <path d="M 75.9 12.49 A 50.1 50.1 0 0 1 81.57 14.78" stroke-width="1.2" fill="none" />
+    <line x1="81.91" y1="20.47" x2="86.66" y2="11.9" stroke-width="1.8" />
+    <line x1="85.33" y1="21.84" x2="90.08" y2="14.67" stroke-width="1.15" />
+    <line x1="88.29" y1="23.98" x2="93.6" y2="17.22" stroke-width="1.15" />
+    <line x1="91.07" y1="26.35" x2="96.9" y2="20.03" stroke-width="1.15" />
+    <line x1="93.65" y1="28.93" x2="99.97" y2="23.1" stroke-width="1.15" />
+    <line x1="96.02" y1="31.71" x2="102.78" y2="26.4" stroke-width="1.15" />
+    <line x1="98.16" y1="34.67" x2="105.33" y2="29.92" stroke-width="1.15" />
+    <line x1="99.53" y1="38.09" x2="108.1" y2="33.34" stroke-width="1.8" />
+    <path d="M 107.64 36.56 A 53.1 53.1 0 0 1 111.57 47.33 L 105.74 48.77 A 47.1 47.1 0 0 0 102.26 39.21 Z" stroke-width="1.35" fill="none" />
+    <circle cx="106.16" cy="40.52" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="104.37" y1="51.38" x2="113.99" y2="49.51" stroke-width="1.8" />
+    <circle cx="109.99" cy="56.75" r="1.05" fill="currentColor" stroke="none" />
+    <circle cx="110.07" cy="61.75" r="1.55" fill="currentColor" stroke="none" />
+    <circle cx="109.65" cy="66.73" r="1.05" fill="currentColor" stroke="none" />
+    <line x1="103.66" y1="71.7" x2="113.13" y2="74.24" stroke-width="1.8" />
+    <path d="M 110.56 76.23 A 53.1 53.1 0 0 1 106.8 85.09 L 101.51 82.26 A 47.1 47.1 0 0 0 104.85 74.4 Z" stroke-width="1.35" fill="none" />
+    <circle cx="106.95" cy="77.5" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="98.74" y1="83.28" x2="107.14" y2="88.33" stroke-width="1.8" />
+    <line x1="97.29" y1="86.6" x2="104.29" y2="91.59" stroke-width="1.15" />
+    <line x1="95.08" y1="89.44" x2="101.67" y2="94.97" stroke-width="1.15" />
+    <line x1="92.67" y1="92.1" x2="98.8" y2="98.13" stroke-width="1.15" />
+    <line x1="90.05" y1="94.57" x2="95.69" y2="101.06" stroke-width="1.15" />
+    <line x1="87.24" y1="96.82" x2="92.36" y2="103.73" stroke-width="1.15" />
+    <line x1="84.27" y1="98.84" x2="88.83" y2="106.13" stroke-width="1.15" />
+    <line x1="81.15" y1="100.63" x2="85.12" y2="108.25" stroke-width="1.15" />
+    <line x1="77.66" y1="101.61" x2="81.49" y2="110.63" stroke-width="1.8" />
+    <path d="M 78.34 109.83 A 53.1 53.1 0 0 1 70.86 111.98 L 69.63 106.1 A 47.1 47.1 0 0 0 76.26 104.2 Z" stroke-width="1.35" fill="none" />
+    <circle cx="76.15" cy="107.43" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="71.44" cy="108.78" r="1.2" fill="currentColor" stroke="none" />
+    <line x1="67.07" y1="104.64" x2="68.6" y2="114.32" stroke-width="1.8" />
+    <path d="M 66.11 112.85 A 53.2 53.2 0 0 1 44.8 110.98 L 46.57 105.04 A 47.0 47.0 0 0 0 65.4 106.69 Z" stroke-width="1.2" fill="none" />
+    <line x1="65.11" y1="107.02" x2="45.24" y2="110.8" stroke-width="1.15" />
+    <line x1="65.71" y1="112.59" x2="46.8" y2="105.42" stroke-width="1.15" />
+    <line x1="45.28" y1="102.74" x2="42.09" y2="112.0" stroke-width="1.8" />
+    <path d="M 40.28 109.3 A 53.1 53.1 0 0 1 30.15 103.92 L 33.53 98.96 A 47.1 47.1 0 0 0 42.51 103.73 Z" stroke-width="1.35" fill="none" />
+    <circle cx="38.73" cy="105.36" r="1.4" fill="currentColor" stroke="none" />
+    <line x1="32.8" y1="96.1" x2="26.9" y2="103.92" stroke-width="1.8" />
+    <line x1="29.78" y1="94.42" x2="24.11" y2="100.88" stroke-width="1.15" />
+    <line x1="27.29" y1="92.06" x2="21.15" y2="98.08" stroke-width="1.15" />
+    <line x1="24.99" y1="89.53" x2="18.41" y2="95.07" stroke-width="1.15" />
+    <line x1="22.88" y1="86.83" x2="15.91" y2="91.87" stroke-width="1.15" />
+    <line x1="20.98" y1="83.98" x2="13.65" y2="88.48" stroke-width="1.15" />
+    <line x1="19.3" y1="81.0" x2="11.65" y2="84.94" stroke-width="1.15" />
+    <line x1="18.39" y1="77.66" x2="9.37" y2="81.49" stroke-width="1.8" />
+    <path d="M 10.17 78.34 A 53.1 53.1 0 0 1 8.02 70.86 L 13.9 69.63 A 47.1 47.1 0 0 0 15.8 76.26 Z" stroke-width="1.35" fill="none" />
+    <path d="M 12.77 76.72 A 50.1 50.1 0 0 1 11.09 70.84" stroke-width="1.2" fill="none" />
+    <line x1="15.36" y1="67.07" x2="5.68" y2="68.6" stroke-width="1.8" />
+    <circle cx="9.96" cy="62.48" r="1.05" fill="currentColor" stroke="none" />
+    <circle cx="9.93" cy="58.25" r="1.55" fill="currentColor" stroke="none" />
+    <circle cx="10.26" cy="54.03" r="1.05" fill="currentColor" stroke="none" />
+    <line x1="15.96" y1="49.83" x2="6.41" y2="47.63" stroke-width="1.8" />
+    <path d="M 8.91 45.54 A 53.1 53.1 0 0 1 11.57 38.23 L 17.04 40.69 A 47.1 47.1 0 0 0 14.68 47.18 Z" stroke-width="1.35" fill="none" />
+    <circle cx="12.14" cy="45.19" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="13.81" cy="40.59" r="1.2" fill="currentColor" stroke="none" />
+    <path d="M 104.34 51.22 L 101.68 53.4 L 104.88 54.65" stroke-width="1.25" fill="none" />
+    <path d="M 68.78 104.34 L 66.6 101.68 L 65.35 104.88" stroke-width="1.25" fill="none" />
+    <path d="M 15.66 68.78 L 18.32 66.6 L 15.12 65.35" stroke-width="1.25" fill="none" />
+    <path d="M 51.22 15.66 L 53.4 18.32 L 54.65 15.12" stroke-width="1.25" fill="none" />
+  </g>
+  <g class="arcana-glyph">
+    <!-- Bold double-contoured Eight-Pointed Star -->
+    <path d="M 60 27 L 65.5 48 L 87 53.5 L 65.5 59 L 60 80 L 54.5 59 L 33 53.5 L 54.5 48 Z" stroke-width="2.4" fill="none" />
+    <path d="M 43 36.5 L 56 47 L 60 42 L 64 47 L 77 36.5 L 66.5 49.5 L 71 53.5 L 66.5 57.5 L 77 70.5 L 64 60 L 60 65 L 56 60 L 43 70.5 L 53.5 57.5 L 49 53.5 L 53.5 49.5 Z" stroke-width="1.5" fill="none" />
+    <!-- Central carved compass spine & stipple core -->
+    <line x1="60" y1="32" x2="60" y2="75" stroke-width="1.1" />
+    <line x1="38" y1="53.5" x2="82" y2="53.5" stroke-width="1.1" />
+    <circle cx="60" cy="53.5" r="4.2" stroke-width="1.8" fill="none" />
+    <circle cx="60" cy="53.5" r="1.6" fill="currentColor" stroke="none" />
+    <!-- Companion constellation pips -->
+    <circle cx="42" cy="44" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="78" cy="44" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="49" cy="31" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="71" cy="31" r="1.3" fill="currentColor" stroke="none" />
+    <!-- Twin carved starlight water waves below -->
+    <path d="M 33 81 Q 46 75 60 81 Q 74 87 87 81" stroke-width="2.2" fill="none" />
+    <path d="M 38 87 Q 50 82 60 87 Q 70 92 82 87" stroke-width="1.6" fill="none" />
+  </g>
+</svg>

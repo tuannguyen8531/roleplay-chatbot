@@ -8,11 +8,16 @@ wheels/
 
 # Virtual environments
 .venv
+.cache/
+
+# Frontend dependencies
+node_modules/
 
 # Environment config
 .env
 
 # Runtime data
 .database/
+runtime/
 data/
 logs/

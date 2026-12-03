@@ -1,0 +1,129 @@
+"""Shared conversation workflows for the CLI and HTTP adapters."""
+
+from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
+from typing import cast
+
+from langchain_core.messages import HumanMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import BaseCheckpointSaver
+
+from src.graph.builder import build_graph
+from src.graph.nodes.diary import diary_node, should_run_diary
+from src.models.character import Character
+from src.models.state import RoleplayState
+from src.services.characters import get_character
+from src.services.database import Database
+from src.services.threads import get_thread_document
+from src.utils.helpers import message_content_to_text
+from src.utils.locks import character_activity
+
+
+def get_graph_state(thread_id: str, checkpointer: BaseCheckpointSaver):
+    """Load LangGraph state for a thread."""
+    graph = build_graph(checkpointer=checkpointer)
+    graph_config = cast(RunnableConfig, {"configurable": {"thread_id": thread_id}})
+    return graph.get_state(graph_config)
+
+
+def get_thread_character(thread_id: str, checkpointer: BaseCheckpointSaver, db: Database | None = None) -> Character | None:
+    """Resolve the active character for a stored thread."""
+    if db is not None:
+        doc = get_thread_document(db, thread_id)
+        if doc and doc.get("character_slug"):
+            return get_character(doc["character_slug"], by_slug=True)
+    state = get_graph_state(thread_id, checkpointer)
+    slug = state.values.get("character_slug")
+    if slug:
+        return get_character(slug, by_slug=True)
+    name = state.values.get("character_name")
+    return get_character(name) if name else None
+
+
+def message_to_dict(message) -> dict:
+    """Serialize a LangChain message for API responses."""
+    role = "assistant" if message.type == "ai" else message.type
+    return {
+        "role": role,
+        "content": message_content_to_text(message.content),
+    }
+
+
+def run_chat_turn(
+    *,
+    character: Character,
+    thread_id: str,
+    message: str,
+    checkpointer: BaseCheckpointSaver,
+    bg_executor: ThreadPoolExecutor | None = None,
+) -> RoleplayState:
+    """Run one user message through the graph and return the resulting state."""
+    events = chat_turn_events(
+        character=character, thread_id=thread_id, message=message, checkpointer=checkpointer, bg_executor=bg_executor
+    )
+    return cast(RoleplayState, next(events))
+
+
+def chat_turn_events(
+    *,
+    character: Character,
+    thread_id: str,
+    message: str,
+    checkpointer: BaseCheckpointSaver,
+    bg_executor: ThreadPoolExecutor | None = None,
+    stream: bool = False,
+) -> Generator[str | RoleplayState]:
+    """Yield streamed text, followed by the final persisted graph state."""
+    graph = build_graph(checkpointer=checkpointer)
+    graph_config = RunnableConfig(
+        configurable={"thread_id": thread_id, "stream_reply": stream}, metadata={"character_slug": character.slug}
+    )
+    graph_input = cast(
+        RoleplayState,
+        {
+            "messages": [HumanMessage(content=message)],
+            "character_name": character.name,
+            "character_slug": character.slug,
+            "generated_slug": character.generated_slug,
+            "character_prompt": character.build_system_prompt(),
+            "thread_id": thread_id,
+        },
+    )
+    if stream:
+        result = graph_input
+        for mode, value in graph.stream(graph_input, config=graph_config, stream_mode=["custom", "values"], durability="sync"):
+            if mode == "custom":
+                yield cast(str, value)
+            else:
+                result = cast(RoleplayState, value)
+    else:
+        result = cast(RoleplayState, graph.invoke(graph_input, config=graph_config))
+
+    if bg_executor is not None and should_run_diary(result) == "diary":
+        state_snapshot = cast(
+            RoleplayState,
+            {
+                "messages": list(result.get("messages", [])),
+                "character_name": result.get("character_name", ""),
+                "character_slug": result.get("character_slug", ""),
+                "generated_slug": result.get("generated_slug", False),
+                "thread_id": thread_id,
+                "long_term_facts": list(result.get("long_term_facts", [])),
+                "turn_count": result.get("turn_count", 0),
+            },
+        )
+        bg_executor.submit(_run_diary_safe, state_snapshot)
+
+    yield result
+
+
+def _run_diary_safe(state_snapshot: RoleplayState):
+    """Safely run diary extraction in a background thread."""
+    try:
+        with character_activity():
+            if get_character(state_snapshot.get("character_slug", ""), by_slug=True) is not None:
+                diary_node(state_snapshot)
+    except Exception:
+        import logging
+
+        logging.getLogger("diary").exception("Background diary extraction failed")

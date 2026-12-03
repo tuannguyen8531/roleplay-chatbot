@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <g class="arcana-ring">
+    <circle cx="60" cy="60" r="55.2" stroke-width="2.7" fill="none" />
+    <circle cx="60" cy="60" r="45.4" stroke-width="2.1" fill="none" />
+    <line x1="60.0" y1="14.6" x2="60.0" y2="4.8" stroke-width="1.8" />
+    <path d="M 62.79 6.67 A 53.400000000000006 53.400000000000006 0 0 1 84.24 12.42 L 81.43 17.94 A 47.199999999999996 47.199999999999996 0 0 0 62.47 12.86 Z" stroke-width="1.35" fill="none" />
+    <circle cx="73.02" cy="11.41" r="1.75" fill="currentColor" stroke="none" />
+    <line x1="66.54" y1="13.46" x2="67.46" y2="6.92" stroke-width="1.1" />
+    <line x1="77.61" y1="16.42" x2="80.08" y2="10.3" stroke-width="1.1" />
+    <line x1="82.7" y1="20.68" x2="87.6" y2="12.2" stroke-width="1.8" />
+    <line x1="86.5" y1="22.16" x2="91.2" y2="15.44" stroke-width="1.15" />
+    <line x1="89.7" y1="24.61" x2="94.97" y2="18.33" stroke-width="1.15" />
+    <line x1="92.67" y1="27.33" x2="98.47" y2="21.53" stroke-width="1.15" />
+    <line x1="95.39" y1="30.3" x2="101.67" y2="25.03" stroke-width="1.15" />
+    <line x1="97.84" y1="33.5" x2="104.56" y2="28.8" stroke-width="1.15" />
+    <line x1="99.32" y1="37.3" x2="107.8" y2="32.4" stroke-width="1.8" />
+    <path d="M 107.58 35.76 A 53.400000000000006 53.400000000000006 0 0 1 113.33 57.21 L 107.14 57.53 A 47.199999999999996 47.199999999999996 0 0 0 102.06 38.57 Z" stroke-width="1.35" fill="none" />
+    <circle cx="107.33" cy="42.96" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="109.51" cy="51.09" r="1.3" fill="currentColor" stroke="none" />
+    <line x1="105.4" y1="60.0" x2="115.2" y2="60.0" stroke-width="1.8" />
+    <path d="M 113.33 62.79 A 53.400000000000006 53.400000000000006 0 0 1 107.58 84.24 L 102.06 81.43 A 47.199999999999996 47.199999999999996 0 0 0 107.14 62.47 Z" stroke-width="1.35" fill="none" />
+    <circle cx="108.59" cy="73.02" r="1.75" fill="currentColor" stroke="none" />
+    <line x1="106.54" y1="66.54" x2="113.08" y2="67.46" stroke-width="1.1" />
+    <line x1="103.58" y1="77.61" x2="109.7" y2="80.08" stroke-width="1.1" />
+    <line x1="99.32" y1="82.7" x2="107.8" y2="87.6" stroke-width="1.8" />
+    <line x1="97.84" y1="86.5" x2="104.56" y2="91.2" stroke-width="1.15" />
+    <line x1="95.39" y1="89.7" x2="101.67" y2="94.97" stroke-width="1.15" />
+    <line x1="92.67" y1="92.67" x2="98.47" y2="98.47" stroke-width="1.15" />
+    <line x1="89.7" y1="95.39" x2="94.97" y2="101.67" stroke-width="1.15" />
+    <line x1="86.5" y1="97.84" x2="91.2" y2="104.56" stroke-width="1.15" />
+    <line x1="82.7" y1="99.32" x2="87.6" y2="107.8" stroke-width="1.8" />
+    <path d="M 84.24 107.58 A 53.400000000000006 53.400000000000006 0 0 1 62.79 113.33 L 62.47 107.14 A 47.199999999999996 47.199999999999996 0 0 0 81.43 102.06 Z" stroke-width="1.35" fill="none" />
+    <circle cx="77.04" cy="107.33" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="68.91" cy="109.51" r="1.3" fill="currentColor" stroke="none" />
+    <line x1="60.0" y1="105.4" x2="60.0" y2="115.2" stroke-width="1.8" />
+    <path d="M 57.21 113.33 A 53.400000000000006 53.400000000000006 0 0 1 35.76 107.58 L 38.57 102.06 A 47.199999999999996 47.199999999999996 0 0 0 57.53 107.14 Z" stroke-width="1.35" fill="none" />
+    <circle cx="46.98" cy="108.59" r="1.75" fill="currentColor" stroke="none" />
+    <line x1="53.46" y1="106.54" x2="52.54" y2="113.08" stroke-width="1.1" />
+    <line x1="42.39" y1="103.58" x2="39.92" y2="109.7" stroke-width="1.1" />
+    <line x1="37.3" y1="99.32" x2="32.4" y2="107.8" stroke-width="1.8" />
+    <line x1="33.5" y1="97.84" x2="28.8" y2="104.56" stroke-width="1.15" />
+    <line x1="30.3" y1="95.39" x2="25.03" y2="101.67" stroke-width="1.15" />
+    <line x1="27.33" y1="92.67" x2="21.53" y2="98.47" stroke-width="1.15" />
+    <line x1="24.61" y1="89.7" x2="18.33" y2="94.97" stroke-width="1.15" />
+    <line x1="22.16" y1="86.5" x2="15.44" y2="91.2" stroke-width="1.15" />
+    <line x1="20.68" y1="82.7" x2="12.2" y2="87.6" stroke-width="1.8" />
+    <path d="M 12.42 84.24 A 53.400000000000006 53.400000000000006 0 0 1 6.67 62.79 L 12.86 62.47 A 47.199999999999996 47.199999999999996 0 0 0 17.94 81.43 Z" stroke-width="1.35" fill="none" />
+    <circle cx="12.67" cy="77.04" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="10.49" cy="68.91" r="1.3" fill="currentColor" stroke="none" />
+    <line x1="14.6" y1="60.0" x2="4.8" y2="60.0" stroke-width="1.8" />
+    <path d="M 6.67 57.21 A 53.400000000000006 53.400000000000006 0 0 1 12.42 35.76 L 17.94 38.57 A 47.199999999999996 47.199999999999996 0 0 0 12.86 57.53 Z" stroke-width="1.35" fill="none" />
+    <circle cx="11.41" cy="46.98" r="1.75" fill="currentColor" stroke="none" />
+    <line x1="13.46" y1="53.46" x2="6.92" y2="52.54" stroke-width="1.1" />
+    <line x1="16.42" y1="42.39" x2="10.3" y2="39.92" stroke-width="1.1" />
+    <line x1="20.68" y1="37.3" x2="12.2" y2="32.4" stroke-width="1.8" />
+    <line x1="22.16" y1="33.5" x2="15.44" y2="28.8" stroke-width="1.15" />
+    <line x1="24.61" y1="30.3" x2="18.33" y2="25.03" stroke-width="1.15" />
+    <line x1="27.33" y1="27.33" x2="21.53" y2="21.53" stroke-width="1.15" />
+    <line x1="30.3" y1="24.61" x2="25.03" y2="18.33" stroke-width="1.15" />
+    <line x1="33.5" y1="22.16" x2="28.8" y2="15.44" stroke-width="1.15" />
+    <line x1="37.3" y1="20.68" x2="32.4" y2="12.2" stroke-width="1.8" />
+    <path d="M 35.76 12.42 A 53.400000000000006 53.400000000000006 0 0 1 57.21 6.67 L 57.53 12.86 A 47.199999999999996 47.199999999999996 0 0 0 38.57 17.94 Z" stroke-width="1.35" fill="none" />
+    <circle cx="42.96" cy="12.67" r="1.3" fill="currentColor" stroke="none" />
+    <circle cx="51.09" cy="10.49" r="1.3" fill="currentColor" stroke="none" />
+    <path d="M 57.94 14.65 L 60.0 18.4 L 62.06 14.65" stroke-width="1.4" fill="none" />
+    <path d="M 105.35 57.94 L 101.6 60.0 L 105.35 62.06" stroke-width="1.4" fill="none" />
+    <path d="M 62.06 105.35 L 60.0 101.6 L 57.94 105.35" stroke-width="1.4" fill="none" />
+    <path d="M 14.65 62.06 L 18.4 60.0 L 14.65 57.94" stroke-width="1.4" fill="none" />
+  </g>
+  <g class="arcana-glyph">
+    <!-- Ground / Realm horizon arc separating canopy & deep roots -->
+    <path d="M 27 72 Q 60 66 93 72" stroke-width="1.6" fill="none" />
+
+    <!-- Bold double-walled gnarled ancient trunk -->
+    <path d="M 54.5 71 C 56 61, 56 54, 54 45 M 65.5 71 C 64 61, 64 54, 66 45" stroke-width="2.6" fill="none" />
+    <!-- Woodcut bark striations & heart-knot inside trunk -->
+    <path d="M 58.2 69 C 59 61, 59 54, 58 47 M 61.8 69 C 61 61, 61 54, 62 47" stroke-width="1.2" fill="none" />
+    <path d="M 60 54 L 62.4 58 L 60 62 L 57.6 58 Z" stroke-width="1.25" fill="none" />
+    <circle cx="60" cy="58" r="1.15" fill="currentColor" stroke="none" />
+
+    <!-- Main sweeping upper boughs (left, center, right) -->
+    <path d="M 54 46 C 45 43, 35 45, 29 53" stroke-width="2.3" fill="none" />
+    <path d="M 55 44 C 46 37, 36 37, 31 43" stroke-width="2.1" fill="none" />
+    <path d="M 57 44 C 50 34, 44 28, 39 30" stroke-width="2.0" fill="none" />
+    <path d="M 60 44 C 60 35, 60 28, 60 22" stroke-width="2.2" fill="none" />
+    <path d="M 63 44 C 70 34, 76 28, 81 30" stroke-width="2.0" fill="none" />
+    <path d="M 65 44 C 74 37, 84 37, 89 43" stroke-width="2.1" fill="none" />
+    <path d="M 66 46 C 75 43, 85 45, 91 53" stroke-width="2.3" fill="none" />
+
+    <!-- Secondary forked twigs & organic woodcut canopy loops -->
+    <path d="M 42 44 C 40 50, 44 54, 48 53" stroke-width="1.5" fill="none" />
+    <path d="M 78 44 C 80 50, 76 54, 72 53" stroke-width="1.5" fill="none" />
+    <path d="M 48 35 C 48 29, 53 26, 56 28" stroke-width="1.5" fill="none" />
+    <path d="M 72 35 C 72 29, 67 26, 64 28" stroke-width="1.5" fill="none" />
+    <path d="M 35 48 C 33 54, 36 59, 41 59" stroke-width="1.4" fill="none" />
+    <path d="M 85 48 C 87 54, 84 59, 79 59" stroke-width="1.4" fill="none" />
+
+    <!-- Carved woodcut leaf-crown arcs framing the canopy -->
+    <path d="M 27 56 C 24 44, 31 32, 42 27 C 47 21, 55 19, 60 19 C 65 19, 73 21, 78 27 C 89 32, 96 44, 93 56" stroke-width="1.5" stroke-dasharray="4 3" fill="none" />
+
+    <!-- Carved leaf-diamonds & luminous realm fruits across the canopy -->
+    <path d="M 60 19 L 62.6 23.2 L 60 27 L 57.4 23.2 Z" stroke-width="1.3" fill="currentColor" />
+    <path d="M 39 27 L 42 30.5 L 39 33.5 L 36.5 30.2 Z" stroke-width="1.2" fill="none" />
+    <path d="M 81 27 L 83.5 30.2 L 81 33.5 L 78 30.5 Z" stroke-width="1.2" fill="none" />
+    <path d="M 31 41 L 34.5 43.5 L 31.5 46.5 L 28.5 44 Z" stroke-width="1.2" fill="none" />
+    <path d="M 89 41 L 91.5 44 L 88.5 46.5 L 85.5 43.5 Z" stroke-width="1.2" fill="none" />
+    <circle cx="49" cy="25" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="71" cy="25" r="1.6" fill="currentColor" stroke="none" />
+    <circle cx="34" cy="36" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="86" cy="36" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="46" cy="40" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="74" cy="40" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="29" cy="54" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="91" cy="54" r="1.5" fill="currentColor" stroke="none" />
+
+    <!-- Deep intertwined Yggdrasil roots gripping the lower realms -->
+    <path d="M 54.5 71 C 48 74, 40 76, 33 82" stroke-width="2.3" fill="none" />
+    <path d="M 56.5 71 C 52 79, 46 86, 41 91" stroke-width="2.1" fill="none" />
+    <path d="M 59 71 C 58 80, 56 88, 54 95" stroke-width="1.9" fill="none" />
+    <path d="M 61 71 C 62 80, 64 88, 66 95" stroke-width="1.9" fill="none" />
+    <path d="M 63.5 71 C 68 79, 74 86, 79 91" stroke-width="2.1" fill="none" />
+    <path d="M 65.5 71 C 72 74, 80 76, 87 82" stroke-width="2.3" fill="none" />
+
+    <!-- Interlaced root tendrils & Well of Urd stipple droplets -->
+    <path d="M 44 79 C 48 83, 53 84, 57 82" stroke-width="1.35" fill="none" />
+    <path d="M 76 79 C 72 83, 67 84, 63 82" stroke-width="1.35" fill="none" />
+    <circle cx="60" cy="86" r="2.2" stroke-width="1.4" fill="none" />
+    <circle cx="60" cy="86" r="0.9" fill="currentColor" stroke="none" />
+    <circle cx="48" cy="89" r="1.2" fill="currentColor" stroke="none" />
+    <circle cx="72" cy="89" r="1.2" fill="currentColor" stroke="none" />
+  </g>
+</svg>
