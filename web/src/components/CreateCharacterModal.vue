@@ -401,7 +401,7 @@ function handleSubmit() {
               v-model="form.greeting"
               rows="3"
               :maxlength="CHARACTER_LIMITS.greetingChars"
-              placeholder='*She inclines her head beneath the lantern glow.* "Well met, wanderer."'
+              placeholder="*She inclines her head beneath the lantern glow.* &quot;Well met, wanderer.&quot;"
               class="grimoire-parchment-input mt-1.5 w-full resize-y rounded-lg px-3.5 py-2.5 font-serif text-sm leading-relaxed"
               :class="fieldErrors.greeting || greetingWords > CHARACTER_LIMITS.greetingWords ? 'border-(--p-crimson)!' : ''"
               @input="fieldErrors.greeting = ''"

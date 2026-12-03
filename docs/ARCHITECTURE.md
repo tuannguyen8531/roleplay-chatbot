@@ -1,78 +1,90 @@
-# Architecture
+# Architecture and ownership
 
-The layout follows `novel-ai-trans`, scaled to the current chatbot backend:
+The CLI and FastAPI share the same LangGraph workflow. The browser uses the
+HTTP API, and a single SQLite database stores conversation and character data.
+
+## Backend dependency direction
 
 ```text
 src/
-├── api/                 HTTP adapters and application assembly
-│   ├── app.py           FastAPI factory and router registration
-│   ├── dependencies.py  Runtime lifecycle and HTTP response helpers
-│   ├── routes/          System, character, chat, and thread endpoints
-│   └── schemas.py       Pydantic request/response contracts
-├── cli/                 Terminal chat and test commands
-├── application/
-│   ├── chat.py          Shared graph invocation and diary scheduling
-│   └── runtime.py       Dependency initialization and background workers
-├── services/            SQLite + sqlite-vec persistence, LLM providers, and logs
-│   └── llm/             Provider factory and direct HTTP chat adapters
-├── models/              Character definitions and LangGraph state
-├── graph/               Context preparation, generation, and diary extraction
-├── config.py            Environment configuration
-├── utils/               Shared helpers and enums
-└── paths.py             Checkout-anchored paths
-runtime/locks/           Application lock files (ignored)
-tests/                   Regression tests grouped by source responsibility
-web/                     Future Vue + TypeScript frontend
+├── api/          FastAPI routes, request and response schemas, and application lifecycle
+├── cli/          Terminal chat, validation, and frontend build commands
+├── application/  Turn execution, diary scheduling, and runtime assembly
+├── graph/        State graph and context, generation, and diary nodes
+├── services/     SQLite storage, vector archive, LLM providers, and logging
+├── models/       Character definitions and LangGraph state
+├── configs/      Seed profiles
+├── prompts/      Markdown prompt templates
+└── paths.py      Project and runtime paths
 ```
 
-CLI and API share `application.chat.run_chat_turn`, including diary scheduling.
-Storage operations belong in `services/`; API adapters serialize results using
-Pydantic models. Models do not import services, graph, CLI, or API modules.
-Graph nodes depend on models, configuration, and services, never on adapters.
-Runtime initialization injects database clients and background workers into the
-existing graph nodes; this remains process-wide state, not per-user state.
+API and CLI adapters call `application.chat`. Graph nodes use configuration,
+models, and services. The model layer owns data shapes and has no dependency on
+the graph, storage, or adapters. Runtime assembly shares the database and
+background workers with the graph inside each process.
 
-`/api/*` is the canonical API namespace for the future web frontend. Existing
-unprefixed endpoints remain available for compatibility, but are omitted from
-OpenAPI. Swagger documentation remains at `/docs`.
+## Turn lifecycle
 
-The Python target is 3.14, matching `novel-ai-trans`. It was already configured
-in `.python-version`, `pyproject.toml`, and `uv.lock` before this reorganization.
+1. The entry node loads long-term facts and searches archived exchanges when
+   the message calls for recall. When the retained history exceeds its limit,
+   the node summarizes older messages and queues them for archive indexing.
+2. The generation node builds the prompt from the character, retained messages,
+   summary, facts, and any matching archive context. It calls the configured
+   provider and appends one assistant message.
+3. The caller updates thread metadata and prunes older checkpoints, keeping
+   the latest checkpoint for each thread and namespace.
+4. Every `diary_interval` turns, the application schedules fact extraction in
+   a background worker. The default interval is five turns.
 
-## Migration
+See the [turn flow diagram](flow.mermaid).
 
-- Imports under `app.*` now use their owners under `src.*`; internal Python
-  imports are not kept as compatibility shims.
-- Character defaults now live in `src/configs/characters.json`.
-  Existing SQLite character rows are preserved during seeding.
-- New LLM logs go to `runtime/logs/`; old `logs/` files are left untouched.
-- `uv run cli`, `uv run api`, and `python main.py` retain their existing roles.
-  `uv run serve` is the equivalent server command used by `novel-ai-trans`.
-- Storage uses a single SQLite file (`runtime/database/chatbot.db`) in WAL mode
-  for characters, threads, LangGraph checkpoints, facts, and `sqlite-vec`
-  conversation archive vectors — no Docker containers required.
+## Storage and background work
 
-## Web phase
+| Data | Owner |
+| --- | --- |
+| Characters and one-time seed marker | `services.characters` |
+| Thread metadata and checkpoint retention | `services.threads` |
+| Graph state and pending writes | LangGraph `SqliteSaver` |
+| Long-term facts | `services.facts` |
+| Conversation archive and embeddings | `services.archive` |
 
-See `web/README.md` for the planned frontend layout and integration contract.
-There is no web UI in this phase. Current message reads expose the graph's
-retained context window; complete user-visible history needs dedicated message
-storage before a full chat UI. Authentication and per-user memory isolation
-also need implementation before a multi-user deployment.
+`services.database` opens SQLite in WAL mode for on-disk databases and shares
+the connection lock with the checkpointer. The archive stores embeddings in
+SQLite and uses `sqlite-vec` to score candidates passing the conversation and
+model filters. Writes that must check existing data first use an immediate
+transaction. The runtime waits for background work before closing SQLite.
 
-## Validation
+The API exposes the messages still present in graph state. Older passages can
+remain in the summary or archive after their removal from the visible window.
+The local runtime shares state across requests and has no authentication or
+per-user memory isolation.
 
-Run `uv run test` for the backend validation pipeline, matching `novel-ai-trans`:
-Ruff lint, Ruff formatting, Pyright, then pytest. `uv run test --fix` applies safe
-lint fixes and formatting. The development dependency group includes all three
-tools; `uv sync` installs them. Python checks target 3.14; caches live in `.cache/`.
+## Prompt assets
 
-Use `--no-lint`, `--no-format`, `--no-pyright`, or `--no-pytest` to skip a stage.
-Arguments after `--` go to pytest. Each stage reports PASS/FAIL; all selected
-stages run, and any failure produces a nonzero exit code. Frontend checks are
-deferred until the web application is implemented.
+`src/prompts/` holds the roleplay, summary, diary, and merge templates. The
+application fills their placeholders from character or conversation state.
+Restart the backend after editing templates.
 
-Tests use in-memory SQLite and mock LLM collaborators; they verify graph execution,
-CLI/API integration, route compatibility, resource paths, model-layer dependencies,
-and validation command behavior. Real LLM provider connectivity must be
-checked separately in a configured environment.
+## Frontend dependency direction
+
+```text
+web/src/
+├── views/        Character selection and conversation layouts
+├── components/   Message bubbles, character cards, thread sidebar, and dialogs
+├── composables/  Conversation and character state
+├── api/          HTTP client, response types, and display formatting
+└── assets/       Tailwind theme and styles
+```
+
+The web client uses `/api`. For Ollama live replies, the backend translates
+provider chunks into newline-delimited JSON events. The web view groups reply
+paragraphs into bubbles while tokens arrive. The graph commits the complete
+assistant message, and the API emits the final event after updating thread
+metadata. The canonical API schema is available at `/docs`.
+
+## Enforcement
+
+`tests/architecture/` checks import boundaries. CLI, API, application, and
+service tests cover the turn lifecycle against SQLite with mocked providers.
+Run `uv run test` for Python and frontend checks. See the
+[Web GUI guide](GUI.md#development) for standalone frontend commands.

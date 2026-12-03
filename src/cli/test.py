@@ -1,14 +1,15 @@
-"""Unified Python validation entry point."""
+"""Unified backend and frontend validation entry point."""
 
 from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from src.paths import PROJECT_ROOT
+from src.paths import PROJECT_ROOT, WEB_DIR
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -37,20 +38,22 @@ def _run(label: str, command: list[str], working_directory: Path) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run backend lint, formatting, type checking, and tests."""
+    """Run Python checks, frontend lint, and unit tests."""
     parser = argparse.ArgumentParser(
         prog="roleplay-chatbot test",
-        description="Run ruff lint/format checks, pyright, and pytest.",
+        description="Run Ruff, Pyright, pytest, ESLint, and Vitest.",
     )
     parser.add_argument(
         "--fix",
         action="store_true",
-        help="Apply safe Ruff fixes and formatting before validation.",
+        help="Apply Ruff fixes, Python formatting, and ESLint fixes before validation.",
     )
     parser.add_argument("--no-lint", action="store_true", help="Skip ruff lint check.")
     parser.add_argument("--no-format", action="store_true", help="Skip ruff format check.")
     parser.add_argument("--no-pyright", action="store_true", help="Skip pyright check.")
     parser.add_argument("--no-pytest", action="store_true", help="Skip pytest.")
+    parser.add_argument("--no-frontend", action="store_true", help="Skip frontend lint and unit tests.")
+    parser.add_argument("--no-frontend-lint", action="store_true", help="Skip frontend ESLint check.")
     parser.add_argument(
         "pytest_args",
         nargs=argparse.REMAINDER,
@@ -74,7 +77,21 @@ def main(argv: list[str] | None = None) -> int:
         extra = args.pytest_args[1:] if args.pytest_args[:1] == ["--"] else args.pytest_args
         commands.append(("pytest", [sys.executable, "-m", "pytest", "tests/", "-q", *extra], project_root))
 
-    passed = [_run(label, command, working_directory) for label, command, working_directory in commands]
+    passed: list[bool] = []
+    if not args.no_frontend:
+        npm = shutil.which("npm")
+        if npm is None:
+            print("FAIL frontend: npm not found on PATH", flush=True)
+            passed.append(False)
+        else:
+            if not args.no_frontend_lint:
+                lint_command = [npm, "run", "lint"]
+                if args.fix:
+                    lint_command.extend(["--", "--fix"])
+                commands.append(("frontend lint", lint_command, WEB_DIR))
+            commands.append(("frontend unit", [npm, "run", "test:unit"], WEB_DIR))
+
+    passed.extend(_run(label, command, working_directory) for label, command, working_directory in commands)
     return 0 if all(passed) else 1
 
 
