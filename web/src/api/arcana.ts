@@ -1,31 +1,31 @@
 import { reactive } from 'vue'
 
-import emperorSvg from '@/assets/arcana/emperor.svg?raw'
-import empressSvg from '@/assets/arcana/empress.svg?raw'
-import foolSvg from '@/assets/arcana/fool.svg?raw'
-import hermitSvg from '@/assets/arcana/hermit.svg?raw'
-import highPriestessSvg from '@/assets/arcana/high-priestess.svg?raw'
-import justiceSvg from '@/assets/arcana/justice.svg?raw'
-import loversSvg from '@/assets/arcana/lovers.svg?raw'
-import magicianSvg from '@/assets/arcana/magician.svg?raw'
-import moonSvg from '@/assets/arcana/moon.svg?raw'
-import starSvg from '@/assets/arcana/star.svg?raw'
-import sunSvg from '@/assets/arcana/sun.svg?raw'
-import wheelOfFortuneSvg from '@/assets/arcana/wheel-of-fortune.svg?raw'
+import arcanumSvg from '@/assets/arcana/arcanum.svg?raw'
+import astralisSvg from '@/assets/arcana/astralis.svg?raw'
+import astrolabeSvg from '@/assets/arcana/astrolabe.svg?raw'
+import dawnplumeSvg from '@/assets/arcana/dawnplume.svg?raw'
+import ironhornSvg from '@/assets/arcana/ironhorn.svg?raw'
+import rosecrownSvg from '@/assets/arcana/rosecrown.svg?raw'
+import scaleswornSvg from '@/assets/arcana/scalesworn.svg?raw'
+import solsticeSvg from '@/assets/arcana/solstice.svg?raw'
+import starlanternSvg from '@/assets/arcana/starlantern.svg?raw'
+import twinflameSvg from '@/assets/arcana/twinflame.svg?raw'
+import veilmoonSvg from '@/assets/arcana/veilmoon.svg?raw'
+import watchtowerSvg from '@/assets/arcana/watchtower.svg?raw'
 
 export const ARCANA_SYMBOLS = [
-  'fool',
-  'magician',
-  'high-priestess',
-  'empress',
-  'emperor',
-  'lovers',
-  'hermit',
-  'wheel-of-fortune',
-  'justice',
-  'star',
-  'moon',
-  'sun',
+  'dawnplume',
+  'arcanum',
+  'veilmoon',
+  'rosecrown',
+  'ironhorn',
+  'twinflame',
+  'starlantern',
+  'astrolabe',
+  'scalesworn',
+  'astralis',
+  'watchtower',
+  'solstice',
 ] as const
 
 export type ArcanaSymbol = (typeof ARCANA_SYMBOLS)[number]
@@ -37,18 +37,18 @@ export interface ArcanaMeta {
 }
 
 export const ARCANA_CATALOG: Record<ArcanaSymbol, ArcanaMeta> = {
-  fool: { numeral: '', title: 'The Fool', svg: foolSvg },
-  magician: { numeral: 'I', title: 'The Magician', svg: magicianSvg },
-  'high-priestess': { numeral: 'II', title: 'The High Priestess', svg: highPriestessSvg },
-  empress: { numeral: 'III', title: 'The Empress', svg: empressSvg },
-  emperor: { numeral: 'IV', title: 'The Emperor', svg: emperorSvg },
-  lovers: { numeral: 'VI', title: 'The Lovers', svg: loversSvg },
-  hermit: { numeral: 'IX', title: 'The Hermit', svg: hermitSvg },
-  'wheel-of-fortune': { numeral: 'X', title: 'Wheel of Fortune', svg: wheelOfFortuneSvg },
-  justice: { numeral: 'XI', title: 'Justice', svg: justiceSvg },
-  star: { numeral: 'XVII', title: 'The Star', svg: starSvg },
-  moon: { numeral: 'XVIII', title: 'The Moon', svg: moonSvg },
-  sun: { numeral: 'XIX', title: 'The Sun', svg: sunSvg },
+  dawnplume: { numeral: 'I', title: 'Dawnplume', svg: dawnplumeSvg },
+  arcanum: { numeral: 'II', title: 'Arcanum', svg: arcanumSvg },
+  veilmoon: { numeral: 'III', title: 'Veilmoon', svg: veilmoonSvg },
+  rosecrown: { numeral: 'IV', title: 'Rosecrown', svg: rosecrownSvg },
+  ironhorn: { numeral: 'V', title: 'Ironhorn', svg: ironhornSvg },
+  twinflame: { numeral: 'VI', title: 'Twinflame', svg: twinflameSvg },
+  starlantern: { numeral: 'VII', title: 'Starlantern', svg: starlanternSvg },
+  astrolabe: { numeral: 'VIII', title: 'Astrolabe', svg: astrolabeSvg },
+  scalesworn: { numeral: 'IX', title: 'Scalesworn', svg: scaleswornSvg },
+  astralis: { numeral: 'X', title: 'Astralis', svg: astralisSvg },
+  watchtower: { numeral: 'XI', title: 'Watchtower', svg: watchtowerSvg },
+  solstice: { numeral: 'XII', title: 'Solstice', svg: solsticeSvg },
 }
 
 export interface CharacterArcana extends ArcanaMeta {
@@ -70,7 +70,7 @@ function hashSlug(input: string): number {
 }
 
 export function getArcanaMeta(symbol: ArcanaSymbol): ArcanaMeta {
-  return ARCANA_CATALOG[symbol] ?? ARCANA_CATALOG.star
+  return ARCANA_CATALOG[symbol] ?? ARCANA_CATALOG.astralis
 }
 
 export function formatArcanaLabel(meta: Pick<ArcanaMeta, 'numeral' | 'title'>): string {
@@ -92,7 +92,7 @@ function makeArcana(paletteIdx: number, symbolIdx: number): CharacterArcana {
 const registry = reactive<Record<string, CharacterArcana>>({})
 
 /**
- * Assign distinct aura colors (up to 8 unique) and Major Arcana occult sigils (up to 12 unique)
+ * Assign distinct aura colors (up to 8 unique) and Grimoire Seals (up to 12 unique)
  * across the active character roster so companions never look monotone.
  */
 export function syncArcanaRegistry(slugs: string[]): void {
@@ -123,7 +123,7 @@ export function syncArcanaRegistry(slugs: string[]): void {
 }
 
 /**
- * Look up a character's Major Arcana occult sigil, Tarot metadata, and color aura.
+ * Look up a character's Grimoire Seal, metadata, and color aura.
  */
 export function getCharacterArcana(slug: string): CharacterArcana {
   const key = slug.trim().toLowerCase() || 'companion'

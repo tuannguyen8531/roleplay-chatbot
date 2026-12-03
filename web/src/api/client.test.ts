@@ -59,8 +59,8 @@ describe('parseRoleplayProse', () => {
       expect(item.title).toBeTruthy()
       expect(item.svg).toContain('<svg')
     }
-    expect(formatArcanaLabel(getArcanaMeta('fool'))).toBe('The Fool')
-    expect(formatArcanaLabel(getArcanaMeta('moon'))).toBe('XVIII · The Moon')
+    expect(formatArcanaLabel(getArcanaMeta('dawnplume'))).toBe('I · Dawnplume')
+    expect(formatArcanaLabel(getArcanaMeta('solstice'))).toBe('XII · Solstice')
   })
 
   it('extracts only the first spoken dialogue quote from a roleplay greeting', () => {

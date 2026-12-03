@@ -43,7 +43,7 @@ interface PortalBurst {
 const portalBurst = ref<PortalBurst | null>(null)
 let portalSeq = 0
 let portalTimer: number | null = null
-let lastActiveSlug = 'star'
+let lastActiveSlug = 'astralis'
 
 function triggerPortal(slug: string, direction: 'enter' | 'exit') {
   const arcana = getCharacterArcana(slug)

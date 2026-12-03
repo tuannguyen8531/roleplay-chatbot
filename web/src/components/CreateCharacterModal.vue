@@ -273,7 +273,7 @@ function handleSubmit() {
           :class="isBusy ? 'grimoire-ritual-ignite' : 'opacity-[0.09]'"
           aria-hidden="true"
         >
-          <ArcanaSigil symbol="wheel-of-fortune" :size="260" spin-ring />
+          <ArcanaSigil symbol="astrolabe" :size="260" spin-ring />
         </div>
 
         <!-- Parchment Header -->
@@ -286,7 +286,7 @@ function handleSubmit() {
               Scroll of Summoning
             </h2>
             <p class="mt-1 font-serif text-xs italic text-(--p-ink-muted)">
-              Inscribe a soul’s true name and bind their Major Arcana seal unto these pages.
+              Inscribe a soul’s true name and bind their Grimoire seal unto these pages.
             </p>
           </div>
           <button

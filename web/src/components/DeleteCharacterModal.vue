@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
             </li>
             <li class="flex items-start gap-2">
               <span class="mt-0.5 text-[10px] text-(--p-crimson)" aria-hidden="true">✦</span>
-              <span>Their likeness and Major Arcana seal</span>
+              <span>Their likeness and Grimoire seal</span>
             </li>
           </ul>
           <p class="border-l-2 border-(--p-crimson)/65 pl-3 text-xs italic text-(--p-crimson)">
