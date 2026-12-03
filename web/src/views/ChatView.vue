@@ -28,7 +28,6 @@ const emit = defineEmits<{
 const draft = ref('')
 const showLoreOverlay = ref(false)
 const scrollContainer = ref<HTMLElement | null>(null)
-const inputEl = ref<HTMLTextAreaElement | null>(null)
 
 const arcana = computed(() => getCharacterArcana(props.thread.character_slug))
 const greetingText = computed(() => props.thread.greeting || props.character?.greeting || '')
