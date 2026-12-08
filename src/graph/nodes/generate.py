@@ -7,7 +7,7 @@ This is the core node that:
 3. Returns the AI response to be appended to messages
 """
 
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import AIMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.config import get_stream_writer
 
@@ -62,8 +62,12 @@ def generate_node(state: RoleplayState, config: RunnableConfig) -> dict:
     system_prompt = _build_system_prompt(state)
     system_msg = SystemMessage(content=system_prompt)
 
-    # Combine: [system_prompt, ...conversation_history]
-    all_messages = [system_msg] + state["messages"]
+    # Combine: [system_prompt, (optional greeting), ...conversation_history]
+    greeting = state.get("character_greeting", "")
+    history = state["messages"]
+    if greeting and not state.get("conversation_summary"):
+        history = [AIMessage(content=greeting), *history]
+    all_messages = [system_msg, *history]
 
     on_delta = get_stream_writer() if config.get("configurable", {}).get("stream_reply") else None
     response = llm.invoke(

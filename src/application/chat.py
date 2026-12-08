@@ -86,6 +86,7 @@ def chat_turn_events(
             "character_slug": character.slug,
             "generated_slug": character.generated_slug,
             "character_prompt": character.build_system_prompt(),
+            "character_greeting": character.greeting,
             "thread_id": thread_id,
         },
     )

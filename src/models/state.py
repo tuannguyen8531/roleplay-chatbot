@@ -21,6 +21,7 @@ class RoleplayState(MessagesState):
     character_slug: str
     generated_slug: bool
     character_prompt: str
+    character_greeting: str
 
     # Memory
     conversation_summary: str  # Summary of trimmed old messages

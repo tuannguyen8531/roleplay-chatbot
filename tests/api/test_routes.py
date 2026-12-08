@@ -188,7 +188,7 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             )
             await self.client.post(path, headers=headers, json={"message": "Go on"})
 
-        self.assertEqual([msg["content"] for msg in requests[1] if msg["role"] == "assistant"], ["First.\n\nSecond."])
+        self.assertEqual([msg["content"] for msg in requests[1] if msg["role"] == "assistant"], ["Hi", "First.\n\nSecond."])
 
     async def test_incomplete_stream_does_not_save_partial_assistant_reply(self):
         created = await self.client.post("/api/threads", json={"character_slug": "aria"})
