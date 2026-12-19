@@ -123,3 +123,16 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(errors, [])
         self.assertEqual(observed_facts, ["Remembered fact"])
+
+    def test_validate_skips_ollama_probe_when_llm_and_embed_are_external(self):
+        with (
+            patch.object(chat.config, "llm_provider", "openai"),
+            patch.object(chat.config, "embed_provider", "openai"),
+            patch.object(chat.config, "openai_base_url", "https://api.openai.com/v1"),
+            patch.object(chat.config, "openai_model", "gpt-4o-mini"),
+            patch.object(chat.config, "openai_embed_base_url", ""),
+            patch.object(chat.config, "openai_embed_model", "text-embedding-3-small"),
+            patch.object(chat.httpx, "get", side_effect=AssertionError("unexpected Ollama probe")),
+            patch("builtins.print"),
+        ):
+            chat.validate_llm_provider()

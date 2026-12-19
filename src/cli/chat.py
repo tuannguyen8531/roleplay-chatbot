@@ -63,6 +63,11 @@ def parse_args() -> argparse.Namespace:
         help="Override LLM_PROVIDER from environment.",
     )
     parser.add_argument(
+        "--embed-provider",
+        choices=list(Provider),
+        help="Override EMBED_PROVIDER from environment.",
+    )
+    parser.add_argument(
         "-c",
         "--config",
         action="store_true",
@@ -111,6 +116,8 @@ def apply_cli_overrides(args: argparse.Namespace):
     """Apply CLI overrides after .env/env loading."""
     if args.provider:
         config.llm_provider = args.provider
+    if getattr(args, "embed_provider", None):
+        config.embed_provider = args.embed_provider
 
 
 def _display_value(name: str, value) -> str:
@@ -128,6 +135,7 @@ def print_effective_config():
         print(f"{field.name}: {_display_value(field.name, value)}")
     print(f"active_model: {config.active_model}")
     print(f"utility_model: {config.utility_model}")
+    print(f"active_embed_model: {config.active_embed_model}")
 
 
 def print_character_list():
@@ -379,8 +387,9 @@ def run_chat(
 
 
 def validate_llm_provider():
-    """Validate configured LLM provider dependencies."""
+    """Validate configured LLM and embedding provider dependencies."""
     provider = config.llm_provider.strip().lower()
+    embed_provider = config.embed_provider.strip().lower()
     if provider == Provider.GEMINI:
         print(f"{DIM}Using Gemini provider with model {config.gemini_model}...{RESET}")
         api_key = config.gemini_api_key or os.getenv("GOOGLE_API_KEY")
@@ -393,6 +402,30 @@ def validate_llm_provider():
             print(f"{RED}✗ Set OPENAI_BASE_URL and OPENAI_MODEL to use an OpenAI-compatible provider.{RESET}")
             sys.exit(1)
         print(f"{DIM}Using OpenAI-compatible provider with model {config.openai_model}...{RESET}")
+
+    if embed_provider == Provider.GEMINI:
+        api_key = config.gemini_api_key or os.getenv("GOOGLE_API_KEY")
+        if not api_key or not config.gemini_embed_model.strip():
+            print(
+                f"{YELLOW}⚠ Gemini embedding configuration is incomplete. "
+                f"Set GEMINI_API_KEY (or GOOGLE_API_KEY) and GEMINI_EMBED_MODEL to enable conversation archive.{RESET}"
+            )
+        else:
+            print(f"{DIM}Using Gemini embeddings with model {config.gemini_embed_model}...{RESET}")
+    elif embed_provider == Provider.OPENAI:
+        embed_base_url = (config.openai_embed_base_url or config.openai_base_url).strip()
+        if not embed_base_url or not config.openai_embed_model.strip():
+            print(
+                f"{YELLOW}⚠ OpenAI-compatible embedding configuration is incomplete. "
+                f"Set OPENAI_EMBED_MODEL and OPENAI_EMBED_BASE_URL (or OPENAI_BASE_URL) to enable conversation archive.{RESET}"
+            )
+        else:
+            print(f"{DIM}Using OpenAI-compatible embeddings with model {config.openai_embed_model}...{RESET}")
+    elif embed_provider != Provider.OLLAMA:
+        print(f"{YELLOW}⚠ Unsupported EMBED_PROVIDER '{config.embed_provider}'. Conversation archive will be disabled.{RESET}")
+
+    if provider != Provider.OLLAMA and embed_provider != Provider.OLLAMA:
+        return
 
     # Check if Ollama is reachable
     print(f"{DIM}Connecting to Ollama at {config.ollama_base_url}...{RESET}")
@@ -412,8 +445,8 @@ def validate_llm_provider():
             print(f"{YELLOW}⚠ Model '{config.ollama_model}' not found. Run: ollama pull {config.ollama_model}{RESET}")
             sys.exit(1)
 
-        # Also check embedding model
-        if ollama_ok and not any(config.ollama_embed_model in m for m in models):
+        # Also check embedding model when using Ollama embeddings
+        if ollama_ok and embed_provider == Provider.OLLAMA and not any(config.ollama_embed_model in m for m in models):
             print(
                 f"{YELLOW}⚠ Embedding model '{config.ollama_embed_model}' not found. "
                 f"Run: ollama pull {config.ollama_embed_model}{RESET}"

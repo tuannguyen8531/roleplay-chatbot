@@ -23,3 +23,15 @@ def test_daily_retention_removes_only_owned_logs(monkeypatch, tmp_path):
     assert not old_log.exists()
     assert unrelated.is_file()
     assert legacy_log.is_file()
+
+
+def test_logger_redacts_openai_embed_api_key(monkeypatch, tmp_path):
+    monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(logger, "LOG_LOCK_PATH", tmp_path / "locks" / "logs.lock")
+    monkeypatch.setattr(config, "openai_embed_api_key", "embed-secret-token")
+
+    logger.log_ai_call("embed_test", note="Bearer embed-secret-token", openai_embed_api_key="embed-secret-token")
+
+    contents = (tmp_path / date.today().isoformat() / "request.log").read_text(encoding="utf-8")
+    assert "embed-secret-token" not in contents
+    assert "***REDACTED***" in contents

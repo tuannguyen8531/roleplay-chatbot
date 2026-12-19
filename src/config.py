@@ -19,12 +19,13 @@ from src.utils.enums import Provider
 # interpolate=True enables ${VAR} variable expansion within .env
 load_dotenv(PROJECT_ROOT / ".env", interpolate=True)
 
-SECRET_FIELDS = frozenset({"gemini_api_key", "openai_api_key"})
+SECRET_FIELDS = frozenset({"gemini_api_key", "openai_api_key", "openai_embed_api_key"})
 ENV_ONLY_FIELDS = SECRET_FIELDS | {
     "api_host",
     "api_port",
     "ollama_base_url",
     "openai_base_url",
+    "openai_embed_base_url",
     "database_path",
 }
 
@@ -44,6 +45,7 @@ class Config:
 
     # General LLM settings
     llm_provider: str = Provider.OLLAMA.value
+    embed_provider: str = Provider.OLLAMA.value
     log_retention_days: int = 30
 
     # API settings
@@ -61,12 +63,16 @@ class Config:
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_utility_model: str = ""
+    gemini_embed_model: str = "gemini-embedding-001"
 
     # OpenAI-compatible settings
     openai_base_url: str = "https://api.openai.com/v1"
     openai_api_key: str = ""
     openai_model: str = ""
     openai_utility_model: str = ""
+    openai_embed_base_url: str = ""
+    openai_embed_api_key: str = ""
+    openai_embed_model: str = ""
 
     def model_for(self, provider: str) -> str:
         if provider == Provider.GEMINI:
@@ -89,6 +95,29 @@ class Config:
         if provider == Provider.OPENAI:
             return self.openai_utility_model or self.openai_model
         return self.ollama_utility_model or self.ollama_model
+
+    def embed_model_for(self, provider: str) -> str:
+        if provider == Provider.GEMINI:
+            return self.gemini_embed_model
+        if provider == Provider.OPENAI:
+            return self.openai_embed_model
+        return self.ollama_embed_model
+
+    @property
+    def active_embed_model(self) -> str:
+        """Get the configured embedding model name based on embed_provider."""
+        return self.embed_model_for(self.embed_provider.strip().lower())
+
+    @property
+    def embed_model_key(self) -> str:
+        """Canonical archive key isolating vectors across embedding providers and models."""
+        provider = self.embed_provider.strip().lower()
+        model = self.embed_model_for(provider).strip()
+        if provider == Provider.OLLAMA:
+            return model
+        if provider == Provider.GEMINI:
+            model = model.removeprefix("models/")
+        return f"{provider}:{model}" if model else ""
 
     # Database settings (SQLite unified storage)
     database_path: str = str(DATABASE_PATH)
