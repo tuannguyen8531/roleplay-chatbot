@@ -37,6 +37,26 @@ def _make_point_id(text: str, character: str, thread_id: str = "", embed_model: 
     return hashlib.md5(content.encode()).hexdigest()
 
 
+def has_archive_entries(db: Database, character_name: str, thread_id: str = "") -> bool:
+    """Return whether any archived exchanges exist for the active embedding model."""
+    if not db.vec_enabled:
+        return False
+
+    embed_model = config.embed_model_key
+    where = "character_name = ? AND embed_model = ?"
+    params: list[object] = [character_name.lower(), embed_model]
+    if thread_id:
+        where += " AND thread_id = ?"
+        params.append(thread_id)
+    try:
+        with db.read() as conn:
+            row = conn.execute(f"SELECT 1 FROM conversation_archive WHERE {where} LIMIT 1", params).fetchone()
+    except Exception as error:
+        logger.warning("Failed to check archive entries: %s", error)
+        return False
+    return row is not None
+
+
 def search_archive(
     db: Database,
     query: str,
@@ -44,16 +64,21 @@ def search_archive(
     thread_id: str = "",
     top_k: int = 3,
     score_threshold: float = 0.5,
+    *,
+    query_embedding: list[float] | None = None,
 ) -> list[dict]:
     """Search conversation archive for exchanges relevant to the query."""
     if not db.vec_enabled:
         return []
 
-    try:
-        query_embedding = get_embedding(query)
-    except Exception as error:
-        logger.warning("Failed to embed query: %s", error)
-        return []
+    if query_embedding is None:
+        if not has_archive_entries(db, character_name, thread_id=thread_id):
+            return []
+        try:
+            query_embedding = get_embedding(query)
+        except Exception as error:
+            logger.warning("Failed to embed query: %s", error)
+            return []
 
     embed_model = config.embed_model_key
     query_blob = sqlite_vec.serialize_float32(query_embedding)

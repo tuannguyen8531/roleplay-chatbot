@@ -10,6 +10,7 @@ Responsibilities:
 
 import logging
 import re
+import threading
 
 from langchain_core.messages import HumanMessage, RemoveMessage
 
@@ -19,6 +20,7 @@ from src.prompts import load_prompt
 from src.services.archive import (
     get_embedding,
     get_embeddings,
+    has_archive_entries,
     index_batch,
     search_archive,
 )
@@ -88,18 +90,27 @@ _recall_examples = [
     "What was that thing you told me?",
 ]
 
-_recall_embeddings: list[list[float]] | None = None
+_recall_lock = threading.Lock()
+_recall_cache: tuple[str, list[list[float]]] | None = None
 
 
-def _load_recall_embeddings():
-    """Compute embeddings for recall examples once. Falls back to empty list on failure."""
-    global _recall_embeddings
-    if _recall_embeddings is not None:
-        return
-    try:
-        _recall_embeddings = get_embeddings(_recall_examples)
-    except Exception:
-        _recall_embeddings = []  # fallback: classifier disabled
+def _load_recall_embeddings() -> list[list[float]]:
+    """Compute embeddings for recall examples once per active embedding model."""
+    global _recall_cache
+    model_key = config.embed_model_key
+    cached = _recall_cache
+    if cached is not None and cached[0] == model_key:
+        return cached[1]
+    with _recall_lock:
+        cached = _recall_cache
+        if cached is not None and cached[0] == model_key:
+            return cached[1]
+        try:
+            vectors = get_embeddings(_recall_examples)
+        except Exception:
+            return []  # transient failure: skip classifier this turn without poisoning cache
+        _recall_cache = (model_key, vectors)
+        return vectors
 
 
 def _cosine_similarity(a: list[float], b: list[float]) -> float:
@@ -110,16 +121,23 @@ def _cosine_similarity(a: list[float], b: list[float]) -> float:
     return dot / (norm_a * norm_b) if norm_a and norm_b else 0.0
 
 
-def _needs_rag_by_embedding(query: str) -> bool:
-    """Decide if message needs RAG using embedding similarity to recall examples."""
-    if not _recall_embeddings:
-        return False
+def _classify_rag_by_embedding(query: str) -> tuple[bool, list[float] | None]:
+    """Decide if message needs RAG using embedding similarity and return the computed vector."""
+    recall_embeddings = _load_recall_embeddings()
+    if not recall_embeddings:
+        return False, None
     try:
         query_emb = get_embedding(query)
     except Exception:
-        return False
-    max_sim = max(_cosine_similarity(query_emb, ex) for ex in _recall_embeddings)
-    return max_sim > 0.72
+        return False, None
+    max_sim = max(_cosine_similarity(query_emb, ex) for ex in recall_embeddings)
+    return max_sim > 0.72, query_emb
+
+
+def _needs_rag_by_embedding(query: str) -> bool:
+    """Decide if message needs RAG using embedding similarity to recall examples."""
+    needs_rag, _ = _classify_rag_by_embedding(query)
+    return needs_rag
 
 
 _RECALL_KEYWORDS = re.compile(
@@ -218,7 +236,12 @@ def entry_node(state: RoleplayState) -> dict:
 
     # 2. Search conversation archive for relevant past exchanges
     retrieved_context = ""
-    if _db is not None and _db.vec_enabled and messages:
+    if (
+        _db is not None
+        and _db.vec_enabled
+        and messages
+        and has_archive_entries(_db, state["character_name"], thread_id=thread_id)
+    ):
         # Use the latest user message as query
         latest_user_msg = None
         for msg in reversed(messages):
@@ -228,11 +251,11 @@ def entry_node(state: RoleplayState) -> dict:
 
         # Hybrid intent detection: keyword gate first, fallback to embedding
         needs_rag = False
+        query_embedding: list[float] | None = None
         if latest_user_msg:
             needs_rag = _needs_rag_by_keyword(latest_user_msg)
             if not needs_rag:
-                _load_recall_embeddings()
-                needs_rag = _needs_rag_by_embedding(latest_user_msg)
+                needs_rag, query_embedding = _classify_rag_by_embedding(latest_user_msg)
 
         if needs_rag and latest_user_msg is not None:
             results = search_archive(
@@ -242,6 +265,7 @@ def entry_node(state: RoleplayState) -> dict:
                 thread_id=thread_id,
                 top_k=3,
                 score_threshold=config.rag_score_threshold,
+                query_embedding=query_embedding,
             )
             if results:
                 context_parts = []
