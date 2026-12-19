@@ -139,6 +139,7 @@ def _run_message_for_character(
             message=message,
             checkpointer=runtime.checkpointer,
             bg_executor=runtime.bg_executor,
+            acquire_lock=False,
         )
         return _finish_message(runtime, character, thread_id, result)
 

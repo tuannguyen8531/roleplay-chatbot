@@ -2,12 +2,13 @@
 
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, patch
 
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 
-from src.application.chat import get_graph_state, run_chat_turn
+from src.application.chat import chat_turn_events, get_graph_state, run_chat_turn
 from src.config import config
 from src.models.character import Character
 from src.services.database import Database
@@ -232,3 +233,56 @@ class ChatTests(unittest.TestCase):
             [("human", "Request B"), ("ai", "Reply to B.")],
         )
         self.assertNotIn(thread_id, locks._thread_locks)
+
+    def test_streaming_lock_handles_next_and_close_across_different_worker_threads(self):
+        db = Database(":memory:")
+        self.addCleanup(db.close)
+        thread_id = "aria-stream-workers"
+
+        def streaming_invoke(_messages, *, on_delta=None, **_kwargs):
+            if on_delta is not None:
+                on_delta("Part 1")
+                on_delta("Part 2")
+            return AIMessage(content="Part 1Part 2")
+
+        self.model.invoke.side_effect = streaming_invoke
+        events = chat_turn_events(
+            character=self.character,
+            thread_id=thread_id,
+            message="Start stream",
+            checkpointer=db.checkpointer,
+            stream=True,
+        )
+
+        with ThreadPoolExecutor(max_workers=1) as worker_a, ThreadPoolExecutor(max_workers=1) as worker_b:
+            first_chunk = worker_a.submit(next, events).result(timeout=3)
+            self.assertEqual(first_chunk, "Part 1")
+
+            # Even the same worker thread that acquired the lock must be blocked from re-entering
+            def try_reacquire_on_same_worker() -> bool:
+                thread_lock, _ = locks._thread_locks[thread_id]
+                acquired = thread_lock.acquire(blocking=False)
+                if acquired:
+                    thread_lock.release()
+                return acquired
+
+            self.assertFalse(worker_a.submit(try_reacquire_on_same_worker).result(timeout=3))
+
+            # Closing the generator from a different worker thread must release cleanly and roll back
+            worker_b.submit(events.close).result(timeout=3)
+
+        self.assertNotIn(thread_id, locks._thread_locks)
+        self.assertEqual(get_graph_state(thread_id, db.checkpointer).values.get("messages", []), [])
+
+        # Subsequent turns on the same thread proceed cleanly without deadlocking
+        recovered = run_chat_turn(
+            character=self.character,
+            thread_id=thread_id,
+            message="Next message",
+            checkpointer=db.checkpointer,
+        )
+        self.assertEqual(recovered["turn_count"], 1)
+        self.assertEqual(
+            [(m.type, m.content) for m in recovered["messages"]],
+            [("human", "Next message"), ("ai", "Part 1Part 2")],
+        )

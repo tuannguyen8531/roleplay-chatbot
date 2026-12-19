@@ -10,7 +10,7 @@ from portalocker import LockFlags, lock
 from src.paths import CHARACTER_LOCK_PATH
 
 _thread_locks_guard = threading.Lock()
-_thread_locks: dict[str, tuple[threading.RLock, int]] = {}
+_thread_locks: dict[str, tuple[threading.Lock, int]] = {}
 
 
 @contextmanager
@@ -29,7 +29,7 @@ def character_activity(*, exclusive: bool = False):
 def thread_turn_lock(thread_id: str) -> Iterator[None]:
     """Serialize chat turns, streaming, and checkpoint rollbacks for a single thread."""
     with _thread_locks_guard:
-        thread_lock, ref_count = _thread_locks.get(thread_id, (threading.RLock(), 0))
+        thread_lock, ref_count = _thread_locks.get(thread_id, (threading.Lock(), 0))
         _thread_locks[thread_id] = (thread_lock, ref_count + 1)
     thread_lock.acquire()
     try:

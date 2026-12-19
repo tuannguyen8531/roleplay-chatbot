@@ -2,7 +2,7 @@
 
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, nullcontext
 from typing import cast
 
 from langchain_core.messages import HumanMessage
@@ -58,11 +58,17 @@ def run_chat_turn(
     message: str,
     checkpointer: BaseCheckpointSaver,
     bg_executor: ThreadPoolExecutor | None = None,
+    acquire_lock: bool = True,
 ) -> RoleplayState:
     """Run one user message through the graph and return the resulting state."""
     with closing(
         chat_turn_events(
-            character=character, thread_id=thread_id, message=message, checkpointer=checkpointer, bg_executor=bg_executor
+            character=character,
+            thread_id=thread_id,
+            message=message,
+            checkpointer=checkpointer,
+            bg_executor=bg_executor,
+            acquire_lock=acquire_lock,
         )
     ) as events:
         return cast(RoleplayState, next(events))
@@ -111,6 +117,7 @@ def chat_turn_events(
     checkpointer: BaseCheckpointSaver,
     bg_executor: ThreadPoolExecutor | None = None,
     stream: bool = False,
+    acquire_lock: bool = True,
 ) -> Generator[str | RoleplayState]:
     """Yield streamed text, followed by the final persisted graph state."""
     graph = build_graph(checkpointer=checkpointer)
@@ -130,7 +137,8 @@ def chat_turn_events(
             "thread_id": thread_id,
         },
     )
-    with thread_turn_lock(thread_id):
+    lock_context = thread_turn_lock(thread_id) if acquire_lock else nullcontext()
+    with lock_context:
         previous_checkpoint = checkpointer.get_tuple(thread_config)
         completed = False
         try:
