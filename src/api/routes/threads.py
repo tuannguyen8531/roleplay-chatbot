@@ -35,7 +35,6 @@ from src.services.threads import (
     get_thread_document,
     list_thread_documents,
 )
-from src.utils.enums import Provider
 from src.utils.locks import character_activity
 
 router = APIRouter()
@@ -102,7 +101,7 @@ def send_message(thread_id: str, payload: SendMessageRequest, request: Request):
         if character is None:
             raise HTTPException(status_code=404, detail=f"Thread or active character not found: {thread_id}")
 
-        if not (config.streaming and config.llm_provider == Provider.OLLAMA and wants_stream):
+        if not (config.streaming and wants_stream):
             return _run_message_for_character(runtime=runtime, character=character, thread_id=thread_id, message=payload.message)
 
     async def body():

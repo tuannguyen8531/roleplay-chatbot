@@ -22,7 +22,7 @@ Terminal / browser
 - Start, resume, and delete conversations from the CLI or web interface.
 - Summarize older messages and extract long-term facts in the background.
 - Recall archived dialogue by meaning with `sqlite-vec` and Ollama, Gemini, or OpenAI-compatible embeddings.
-- Stream Ollama replies in the web GUI, with a bubble for each paragraph.
+- Stream replies in the web GUI, with a bubble for each paragraph.
 - Run with one embedded SQLite database and no database server or Docker setup.
 
 ## Requirements

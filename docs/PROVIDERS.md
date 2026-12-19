@@ -7,8 +7,8 @@ chat model.
 | Provider | `llm_provider` | Web replies |
 | --- | --- | --- |
 | [Ollama](#ollama) | `ollama` | Streaming by default |
-| [Gemini](#gemini) | `gemini` | Complete reply |
-| [OpenAI-compatible](#openai-compatible) | `openai` | Complete reply |
+| [Gemini](#gemini) | `gemini` | Streaming by default |
+| [OpenAI-compatible](#openai-compatible) | `openai` | Streaming by default |
 
 Set `LLM_PROVIDER`, `EMBED_PROVIDER`, and the model variables in `.env` before
 the first startup. Once `runtime/settings.json` exists, edit its lowercase

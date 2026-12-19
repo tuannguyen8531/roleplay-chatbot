@@ -7,7 +7,8 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from src.config import config
 from src.services import logger
-from src.services.llm import base, get_llm
+from src.services.llm import base, gemini, get_llm, openai
+from src.services.llm.base import LeadingThinkStripper
 
 
 @pytest.fixture
@@ -120,3 +121,123 @@ def test_http_failure_is_reported_and_logged_with_the_same_call_id(monkeypatch, 
     assert response["status_code"] == 503
     assert response["response"]["details"] == {"Authorization": "***REDACTED***", "message": "***REDACTED***"}
     assert "HTTPStatusError" in failure["traceback"]
+
+
+def test_leading_think_stripper_handles_split_tags_and_normal_text():
+    stripper = LeadingThinkStripper()
+    emitted = [stripper.feed(chunk) for chunk in ("  <th", "ink>secret", " thought</thi", "nk>\n\nHello", " world")]
+    emitted.append(stripper.finish())
+    assert [part for part in emitted if part] == ["Hello", " world"]
+
+    normal = LeadingThinkStripper()
+    normal_out = [normal.feed("<"), normal.feed("3 you"), normal.finish()]
+    assert [part for part in normal_out if part] == ["<3 you"]
+
+    unclosed = LeadingThinkStripper()
+    unclosed_out = [unclosed.feed("<think>never closed"), unclosed.finish()]
+    assert [part for part in unclosed_out if part] == []
+
+
+def test_openai_compatible_stream_skips_reasoning_fields_and_split_think_tags(monkeypatch, tmp_path):
+    monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(logger, "LOG_LOCK_PATH", tmp_path / "locks" / "logs.lock")
+    monkeypatch.setattr(config, "llm_provider", "openai")
+    monkeypatch.setattr(config, "openai_base_url", "http://gateway:8080/v1")
+    monkeypatch.setattr(config, "openai_api_key", "stream-secret")
+    monkeypatch.setattr(config, "openai_model", "reasoning-model")
+
+    sse_body = "\n".join(
+        [
+            ": OPENROUTER PROCESSING",
+            'data: {"choices": [{"delta": {"reasoning_content": "private step 1", "content": null}}]}',
+            'data: {"choices": [{"delta": {"reasoning": "private step 2", "content": ""}}]}',
+            'data: {"choices": [{"delta": {"content": "  <th"}}]}',
+            'data: {"choices": [{"delta": {"content": "ink>hidden</th"}}]}',
+            'data: {"choices": [{"delta": {"content": "ink>\\n\\nHello"}}]}',
+            'data: {"choices": [{"delta": {"content": " there!"}, "finish_reason": "stop"}]}',
+            "data: [DONE]",
+            "",
+        ]
+    )
+
+    def handler(request):
+        assert str(request.url) == "http://gateway:8080/v1/chat/completions"
+        assert request.headers.get("authorization") == "Bearer stream-secret"
+        assert json.loads(request.content)["stream"] is True
+        return httpx.Response(200, text=sse_body, headers={"content-type": "text/event-stream"})
+
+    deltas: list[str] = []
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        monkeypatch.setattr(openai.httpx, "stream", client.stream)
+        result = get_llm().invoke([HumanMessage(content="Hi")], on_delta=deltas.append)
+
+    assert deltas == ["Hello", " there!"]
+    assert result.content == "Hello there!"
+
+
+def test_openai_compatible_stream_logs_http_error_body(monkeypatch, tmp_path):
+    monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(logger, "LOG_LOCK_PATH", tmp_path / "locks" / "logs.lock")
+    monkeypatch.setattr(config, "llm_provider", "openai")
+    monkeypatch.setattr(config, "openai_base_url", "http://gateway:8080/v1")
+    monkeypatch.setattr(config, "openai_api_key", "stream-secret")
+    monkeypatch.setattr(config, "openai_model", "locked-model")
+
+    def handler(_request):
+        return httpx.Response(403, json={"error": {"code": "FORBIDDEN", "message": "Please subscribe"}})
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        monkeypatch.setattr(openai.httpx, "stream", client.stream)
+        with pytest.raises(httpx.HTTPStatusError) as exc:
+            get_llm().invoke([HumanMessage(content="Hi")], on_delta=lambda _delta: None)
+
+    assert exc.value.response.status_code == 403
+    daily_log = tmp_path / date.today().isoformat()
+    response_entry = json.loads((daily_log / "response.log").read_text(encoding="utf-8").split(" ", 2)[2])
+    assert response_entry["status_code"] == 403
+    assert response_entry["response"]["error"]["message"] == "Please subscribe"
+
+
+def test_gemini_stream_skips_thought_parts_and_streams_visible_text(monkeypatch, tmp_path):
+    monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(logger, "LOG_LOCK_PATH", tmp_path / "locks" / "logs.lock")
+    monkeypatch.setattr(config, "gemini_api_key", "gemini-secret")
+
+    sse_body = "\n".join(
+        [
+            'data: {"candidates": [{"content": {"parts": [{"text": "internal", "thought": true}]}}]}',
+            'data: {"candidates": [{"content": {"parts": [{"text": "Hello "}]}}]}',
+            'data: {"candidates": [{"content": {"parts": [{"text": "world!"}]}, "finishReason": "STOP"}]}',
+            "",
+        ]
+    )
+
+    def handler(request):
+        assert (
+            str(request.url)
+            == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:streamGenerateContent?alt=sse"
+        )
+        assert request.headers["x-goog-api-key"] == "gemini-secret"
+        return httpx.Response(200, text=sse_body, headers={"content-type": "text/event-stream"})
+
+    deltas: list[str] = []
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        monkeypatch.setattr(gemini.httpx, "stream", client.stream)
+        result = get_llm("models/gemini-3.6-flash", provider="gemini").invoke(
+            [HumanMessage(content="Hi")], on_delta=deltas.append
+        )
+
+    assert deltas == ["Hello ", "world!"]
+    assert result.content == "Hello world!"
+
+
+def test_gemini_stream_rejects_incomplete_stream(monkeypatch, tmp_path):
+    monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(logger, "LOG_LOCK_PATH", tmp_path / "locks" / "logs.lock")
+    monkeypatch.setattr(config, "gemini_api_key", "gemini-secret")
+
+    sse_body = 'data: {"candidates": [{"content": {"parts": [{"text": "Cut off"}]}}]}\n'
+    with httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=sse_body))) as client:
+        monkeypatch.setattr(gemini.httpx, "stream", client.stream)
+        with pytest.raises(RuntimeError, match="Gemini stream ended before the reply was complete"):
+            get_llm("gemini-3.6-flash", provider="gemini").invoke([HumanMessage(content="Hi")], on_delta=lambda _d: None)
