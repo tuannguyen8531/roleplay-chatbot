@@ -37,14 +37,23 @@ def _make_point_id(text: str, character: str, thread_id: str = "", embed_model: 
     return hashlib.md5(content.encode()).hexdigest()
 
 
-def has_archive_entries(db: Database, character_name: str, thread_id: str = "") -> bool:
-    """Return whether any archived exchanges exist for the active embedding model."""
+def has_archive_entries(
+    db: Database,
+    character_name: str,
+    thread_id: str = "",
+    *,
+    expected_dim: int | None = None,
+) -> bool:
+    """Return whether any compatible archived exchanges exist for the active embedding model."""
     if not db.vec_enabled:
         return False
 
     embed_model = config.embed_model_key
-    where = "character_name = ? AND embed_model = ?"
+    where = "character_name = ? AND embed_model = ? AND length(embedding) > 0 AND length(embedding) % 4 = 0"
     params: list[object] = [character_name.lower(), embed_model]
+    if expected_dim is not None and expected_dim > 0:
+        where += " AND length(embedding) = ?"
+        params.append(expected_dim * 4)
     if thread_id:
         where += " AND thread_id = ?"
         params.append(thread_id)
@@ -66,13 +75,14 @@ def search_archive(
     score_threshold: float = 0.5,
     *,
     query_embedding: list[float] | None = None,
+    check_empty: bool = True,
 ) -> list[dict]:
     """Search conversation archive for exchanges relevant to the query."""
     if not db.vec_enabled:
         return []
 
     if query_embedding is None:
-        if not has_archive_entries(db, character_name, thread_id=thread_id):
+        if check_empty and not has_archive_entries(db, character_name, thread_id=thread_id):
             return []
         try:
             query_embedding = get_embedding(query)

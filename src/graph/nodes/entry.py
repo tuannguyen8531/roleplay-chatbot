@@ -94,6 +94,13 @@ _recall_lock = threading.Lock()
 _recall_cache: tuple[str, list[list[float]]] | None = None
 
 
+def _cached_recall_dim() -> int | None:
+    cached = _recall_cache
+    if cached is not None and cached[0] == config.embed_model_key and cached[1]:
+        return len(cached[1][0])
+    return None
+
+
 def _load_recall_embeddings() -> list[list[float]]:
     """Compute embeddings for recall examples once per active embedding model."""
     global _recall_cache
@@ -101,16 +108,16 @@ def _load_recall_embeddings() -> list[list[float]]:
     cached = _recall_cache
     if cached is not None and cached[0] == model_key:
         return cached[1]
+    try:
+        vectors = get_embeddings(_recall_examples)
+    except Exception:
+        return []  # transient failure: skip classifier this turn without poisoning cache
     with _recall_lock:
         cached = _recall_cache
         if cached is not None and cached[0] == model_key:
             return cached[1]
-        try:
-            vectors = get_embeddings(_recall_examples)
-        except Exception:
-            return []  # transient failure: skip classifier this turn without poisoning cache
         _recall_cache = (model_key, vectors)
-        return vectors
+    return vectors
 
 
 def _cosine_similarity(a: list[float], b: list[float]) -> float:
@@ -132,12 +139,6 @@ def _classify_rag_by_embedding(query: str) -> tuple[bool, list[float] | None]:
         return False, None
     max_sim = max(_cosine_similarity(query_emb, ex) for ex in recall_embeddings)
     return max_sim > 0.72, query_emb
-
-
-def _needs_rag_by_embedding(query: str) -> bool:
-    """Decide if message needs RAG using embedding similarity to recall examples."""
-    needs_rag, _ = _classify_rag_by_embedding(query)
-    return needs_rag
 
 
 _RECALL_KEYWORDS = re.compile(
@@ -240,7 +241,12 @@ def entry_node(state: RoleplayState) -> dict:
         _db is not None
         and _db.vec_enabled
         and messages
-        and has_archive_entries(_db, state["character_name"], thread_id=thread_id)
+        and has_archive_entries(
+            _db,
+            state["character_name"],
+            thread_id=thread_id,
+            expected_dim=_cached_recall_dim(),
+        )
     ):
         # Use the latest user message as query
         latest_user_msg = None
@@ -266,6 +272,7 @@ def entry_node(state: RoleplayState) -> dict:
                 top_k=3,
                 score_threshold=config.rag_score_threshold,
                 query_embedding=query_embedding,
+                check_empty=False,
             )
             if results:
                 context_parts = []

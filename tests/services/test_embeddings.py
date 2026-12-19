@@ -376,3 +376,60 @@ def test_entry_reuses_query_embedding_between_classifier_and_archive_search(monk
         assert embed_calls == ["Thanh kiếm ánh trăng của tôi đâu rồi?"]
     finally:
         db.close()
+
+
+def test_entry_keyword_rag_checks_archive_once_and_skips_incompatible_dimensions(monkeypatch):
+    db = Database(":memory:")
+    try:
+        aria = Character("Aria", "Ranger", "Forest", "Hi", slug="aria")
+        create_thread_document(db, aria, thread_id="aria-kw")
+        monkeypatch.setattr(config, "embed_provider", "ollama")
+        monkeypatch.setattr(config, "ollama_embed_model", "model-3d")
+        monkeypatch.setattr(entry, "_db", db)
+        monkeypatch.setattr(entry, "_recall_cache", None)
+        monkeypatch.setattr(entry, "log_ai_call", lambda *_args, **_kwargs: None)
+
+        monkeypatch.setattr(archive, "get_embedding", lambda _text: [1.0, 0.0, 0.0])
+        archive.index_batch(
+            db,
+            [HumanMessage(content="My sword is Moonblade"), AIMessage(content="An elven blade.")],
+            character_name="Aria",
+            thread_id="aria-kw",
+            character_slug="aria",
+        )
+
+        check_calls = 0
+        original_has = archive.has_archive_entries
+
+        def counted_has(*args, **kwargs):
+            nonlocal check_calls
+            check_calls += 1
+            return original_has(*args, **kwargs)
+
+        monkeypatch.setattr(entry, "has_archive_entries", counted_has)
+        monkeypatch.setattr(archive, "has_archive_entries", counted_has)
+
+        state: RoleplayState = {
+            "messages": [HumanMessage(content="Do you remember Moonblade?")],
+            "character_name": "Aria",
+            "character_slug": "aria",
+            "generated_slug": False,
+            "character_prompt": "Prompt",
+            "character_greeting": "Hi",
+            "thread_id": "aria-kw",
+            "conversation_summary": "",
+            "long_term_facts": [],
+            "retrieved_context": "",
+            "turn_count": 1,
+        }
+        result = entry.entry_node(state)
+        assert "An elven blade." in result["retrieved_context"]
+        assert check_calls == 1
+
+        # If cached recall embeddings indicate 4D vectors while archive only stores 3D, skip embedding
+        monkeypatch.setattr(entry, "_recall_cache", ("model-3d", [[1.0, 0.0, 0.0, 0.0]]))
+        monkeypatch.setattr(archive, "get_embedding", lambda _text: (_ for _ in ()).throw(AssertionError("unexpected embed")))
+        incompatible = entry.entry_node(state)
+        assert incompatible["retrieved_context"] == ""
+    finally:
+        db.close()
