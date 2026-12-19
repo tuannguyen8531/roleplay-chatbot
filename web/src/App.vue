@@ -22,6 +22,7 @@ const createError = ref<string | null>(null)
 const pendingDelete = ref<CharacterSummary | null>(null)
 const deleteError = ref<string | null>(null)
 const selectViewRef = ref<InstanceType<typeof CharacterSelectView> | null>(null)
+const chatViewRef = ref<InstanceType<typeof ChatView> | null>(null)
 const showIntroSplash = ref(true)
 let introTimer: number | null = null
 
@@ -200,6 +201,14 @@ async function handleDeleteConfirm(slug: string) {
   }
 }
 
+async function handleSendMessage(text: string) {
+  const threadId = chat.activeThread.value?.thread_id
+  const ok = await chat.sendMessage(text)
+  if (!ok && threadId) {
+    chatViewRef.value?.restoreDraft(threadId, text)
+  }
+}
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && chroniclesOpen.value) {
     chroniclesOpen.value = false
@@ -295,6 +304,7 @@ onBeforeUnmount(() => {
       <Transition name="grimoire-portal" mode="out-in">
         <ChatView
           v-if="chat.activeThread.value"
+          ref="chatViewRef"
           :key="`chat-${chat.activeThread.value.thread_id}`"
           :thread="chat.activeThread.value"
           :character="chat.activeCharacter.value"
@@ -304,7 +314,7 @@ onBeforeUnmount(() => {
           :sending="chat.sending.value"
           :creating="chat.creatingThread.value"
           :error="chat.error.value"
-          @send="chat.sendMessage"
+          @send="handleSendMessage"
           @new-thread="chat.startThread"
           @back="chat.showCharacters"
           @clear-error="chat.clearError"

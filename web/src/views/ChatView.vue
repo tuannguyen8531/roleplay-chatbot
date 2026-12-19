@@ -94,6 +94,14 @@ function submit() {
   emit('send', text)
 }
 
+function restoreDraft(threadId: string, text: string) {
+  if (props.thread.thread_id === threadId && !draft.value.trim()) {
+    draft.value = text
+  }
+}
+
+defineExpose({ restoreDraft })
+
 function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Enter' && !event.shiftKey) {
     event.preventDefault()

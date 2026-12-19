@@ -99,3 +99,68 @@ class ChatTests(unittest.TestCase):
             [m.content for m in state.values["messages"] if m.type == "human"],
             ["First message", "Second message", "Third message"],
         )
+
+    def test_failed_turn_rolls_back_user_message_for_memory_and_sqlite_checkpointers(self):
+        db = Database(":memory:")
+        self.addCleanup(db.close)
+
+        for name, checkpointer in (("memory", InMemorySaver()), ("sqlite", db.checkpointer)):
+            thread_id = f"aria-fail-{name}"
+            # Failure on the very first turn leaves no orphaned human message
+            self.model.invoke.side_effect = RuntimeError("provider unavailable")
+            with self.assertRaises(RuntimeError):
+                run_chat_turn(
+                    character=self.character,
+                    thread_id=thread_id,
+                    message="Unanswered opening",
+                    checkpointer=checkpointer,
+                )
+            empty_state = get_graph_state(thread_id, checkpointer)
+            self.assertEqual(empty_state.values.get("messages", []), [])
+
+            # Turn 1 succeeds
+            self.model.invoke.side_effect = lambda *args, **kwargs: AIMessage(content="First reply.")
+            result = run_chat_turn(
+                character=self.character,
+                thread_id=thread_id,
+                message="First message",
+                checkpointer=checkpointer,
+            )
+            if name == "sqlite":
+                touch_thread_document(db, self.character, thread_id, result=result)
+
+            # Turn 2 fails and must roll back to Turn 1's exact state
+            self.model.invoke.side_effect = RuntimeError("403 forbidden")
+            with self.assertRaises(RuntimeError):
+                run_chat_turn(
+                    character=self.character,
+                    thread_id=thread_id,
+                    message="Failed follow-up",
+                    checkpointer=checkpointer,
+                )
+
+            rolled_back = get_graph_state(thread_id, checkpointer)
+            self.assertEqual(rolled_back.values["turn_count"], 1)
+            self.assertEqual(
+                [(m.type, m.content) for m in rolled_back.values["messages"]],
+                [("human", "First message"), ("ai", "First reply.")],
+            )
+
+            # Turn 3 succeeds cleanly without receiving the failed follow-up
+            self.model.invoke.side_effect = lambda *args, **kwargs: AIMessage(content="Second reply.")
+            recovered = run_chat_turn(
+                character=self.character,
+                thread_id=thread_id,
+                message="Recovered message",
+                checkpointer=checkpointer,
+            )
+            self.assertEqual(recovered["turn_count"], 2)
+            self.assertEqual(
+                [(m.type, m.content) for m in recovered["messages"]],
+                [
+                    ("human", "First message"),
+                    ("ai", "First reply."),
+                    ("human", "Recovered message"),
+                    ("ai", "Second reply."),
+                ],
+            )

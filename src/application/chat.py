@@ -6,7 +6,8 @@ from typing import cast
 
 from langchain_core.messages import HumanMessage
 from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.base import BaseCheckpointSaver, CheckpointTuple
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 from src.graph.builder import build_graph
 from src.graph.nodes.diary import diary_node, should_run_diary
@@ -64,6 +65,41 @@ def run_chat_turn(
     return cast(RoleplayState, next(events))
 
 
+def _rollback_thread_checkpoint(
+    checkpointer: BaseCheckpointSaver,
+    thread_id: str,
+    previous: CheckpointTuple | None,
+) -> None:
+    """Restore thread checkpoint state after a failed or aborted turn."""
+    if previous is None:
+        checkpointer.delete_thread(thread_id)
+        return
+
+    previous_id = previous.checkpoint["id"]
+    if isinstance(checkpointer, SqliteSaver):
+        with checkpointer.cursor() as cur:
+            cur.execute(
+                "DELETE FROM checkpoints WHERE thread_id = ? AND checkpoint_id > ?",
+                (thread_id, previous_id),
+            )
+            cur.execute(
+                "DELETE FROM writes WHERE thread_id = ? AND checkpoint_id > ?",
+                (thread_id, previous_id),
+            )
+        return
+
+    checkpointer.delete_thread(thread_id)
+    restore_config = previous.parent_config or cast(
+        RunnableConfig, {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
+    )
+    checkpointer.put(
+        restore_config,
+        previous.checkpoint,
+        previous.metadata,
+        previous.checkpoint["channel_versions"],
+    )
+
+
 def chat_turn_events(
     *,
     character: Character,
@@ -75,6 +111,8 @@ def chat_turn_events(
 ) -> Generator[str | RoleplayState]:
     """Yield streamed text, followed by the final persisted graph state."""
     graph = build_graph(checkpointer=checkpointer)
+    thread_config = cast(RunnableConfig, {"configurable": {"thread_id": thread_id}})
+    previous_checkpoint = checkpointer.get_tuple(thread_config)
     graph_config = RunnableConfig(
         configurable={"thread_id": thread_id, "stream_reply": stream}, metadata={"character_slug": character.slug}
     )
@@ -90,15 +128,23 @@ def chat_turn_events(
             "thread_id": thread_id,
         },
     )
-    if stream:
-        result = graph_input
-        for mode, value in graph.stream(graph_input, config=graph_config, stream_mode=["custom", "values"], durability="sync"):
-            if mode == "custom":
-                yield cast(str, value)
-            else:
-                result = cast(RoleplayState, value)
-    else:
-        result = cast(RoleplayState, graph.invoke(graph_input, config=graph_config))
+    completed = False
+    try:
+        if stream:
+            result = graph_input
+            for mode, value in graph.stream(
+                graph_input, config=graph_config, stream_mode=["custom", "values"], durability="sync"
+            ):
+                if mode == "custom":
+                    yield cast(str, value)
+                else:
+                    result = cast(RoleplayState, value)
+        else:
+            result = cast(RoleplayState, graph.invoke(graph_input, config=graph_config))
+        completed = True
+    finally:
+        if not completed:
+            _rollback_thread_checkpoint(checkpointer, thread_id, previous_checkpoint)
 
     if bg_executor is not None and should_run_diary(result) == "diary":
         state_snapshot = cast(
