@@ -7,7 +7,7 @@ from urllib.parse import quote
 
 import httpx
 
-from src.config import config
+from src.config import config, format_embed_storage_key
 from src.utils.enums import Provider
 
 
@@ -25,13 +25,12 @@ class BaseEmbeddingProvider(ABC):
 
     @property
     def storage_key(self) -> str:
-        """Canonical archive key isolating vectors across embedding providers and models."""
-        model = self.model.strip()
-        if self.provider == Provider.OLLAMA:
-            return model
-        if self.provider == Provider.GEMINI:
-            model = model.removeprefix("models/")
-        return f"{self.provider.value}:{model}" if model else ""
+        """Canonical archive key isolating vectors across embedding providers, endpoints, and models."""
+        return format_embed_storage_key(
+            self.provider.value,
+            self.model,
+            openai_base_url=config.effective_openai_embed_base_url if self.provider == Provider.OPENAI else "",
+        )
 
     def embed(self, text: str) -> list[float]:
         vectors = self.embed_batch([text])
@@ -85,14 +84,13 @@ class OpenAIEmbeddingProvider(BaseEmbeddingProvider):
     def embed_batch(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
-        raw_url = (config.openai_embed_base_url or config.openai_base_url).strip().rstrip("/")
-        base_url = raw_url.removesuffix("/embeddings").removesuffix("/chat/completions")
+        base_url = config.effective_openai_embed_base_url
         if not base_url or not self.model.strip():
             raise ValueError(
                 "Set OPENAI_EMBED_MODEL and OPENAI_EMBED_BASE_URL (or OPENAI_BASE_URL) to use OpenAI-compatible embeddings"
             )
 
-        api_key = config.openai_embed_api_key or config.openai_api_key
+        api_key = config.effective_openai_embed_api_key
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
         payload_input: str | list[str] = texts[0] if len(texts) == 1 else texts
         data = self.post(
@@ -103,17 +101,19 @@ class OpenAIEmbeddingProvider(BaseEmbeddingProvider):
         items = data.get("data")
         if not isinstance(items, list) or len(items) != len(texts):
             raise RuntimeError("OpenAI-compatible provider returned an unexpected embeddings payload")
+        if not all(isinstance(item, dict) for item in items):
+            raise RuntimeError("OpenAI-compatible provider returned a non-object embedding entry")
 
-        ordered = sorted(
-            enumerate(items),
-            key=lambda pair: pair[1].get("index", pair[0]) if isinstance(pair[1], dict) else pair[0],
-        )
-        vectors: list[list[float]] = []
-        for _, item in ordered:
-            if not isinstance(item, dict):
-                raise RuntimeError("OpenAI-compatible provider returned a non-object embedding entry")
-            vectors.append(_coerce_vector(item.get("embedding"), "OpenAI-compatible provider"))
-        return vectors
+        if any("index" in item for item in items):
+            indexed_vectors: list[list[float] | None] = [None] * len(texts)
+            for item in items:
+                idx = item.get("index")
+                if type(idx) is not int or idx < 0 or idx >= len(texts) or indexed_vectors[idx] is not None:
+                    raise RuntimeError("OpenAI-compatible provider returned invalid or duplicate embedding indices")
+                indexed_vectors[idx] = _coerce_vector(item.get("embedding"), "OpenAI-compatible provider")
+            return [vector for vector in indexed_vectors if vector is not None]
+
+        return [_coerce_vector(item.get("embedding"), "OpenAI-compatible provider") for item in items]
 
 
 class GeminiEmbeddingProvider(BaseEmbeddingProvider):

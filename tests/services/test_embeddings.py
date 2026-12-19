@@ -79,7 +79,52 @@ def test_openai_compatible_embeddings_fallback_and_ordering(monkeypatch, embed_h
     with embed_http(check_batch, response):
         assert archive.get_embeddings(["First", "Second"]) == [[1.0, 0.0], [0.0, 1.0]]
 
-    assert config.embed_model_key == "openai:text-embedding-3-small"
+    assert config.embed_model_key == "openai:http://gateway:8080/v1:text-embedding-3-small"
+    assert embeddings.get_embedder().storage_key == config.embed_model_key
+
+
+@pytest.mark.parametrize(
+    "embed_url,expected_auth",
+    [
+        ("http://local-embed:8001/v1", None),
+        ("https://api.openai.com:443/v1/embeddings", "Bearer chat-secret"),
+    ],
+)
+def test_openai_embed_key_fallback_only_matches_same_origin(monkeypatch, embed_http, embed_url, expected_auth):
+    monkeypatch.setattr(config, "embed_provider", "openai")
+    monkeypatch.setattr(config, "openai_base_url", "https://api.openai.com/v1")
+    monkeypatch.setattr(config, "openai_api_key", "chat-secret")
+    monkeypatch.setattr(config, "openai_embed_base_url", embed_url)
+    monkeypatch.setattr(config, "openai_embed_api_key", "")
+    monkeypatch.setattr(config, "openai_embed_model", "bge-m3")
+
+    def check_single(request, _body):
+        assert request.headers.get("authorization") == expected_auth
+
+    with embed_http(check_single, {"data": [{"index": 0, "embedding": [0.5, 0.5]}]}):
+        assert archive.get_embedding("Hello") == [0.5, 0.5]
+
+
+@pytest.mark.parametrize(
+    "bad_data",
+    [
+        [{"index": 0, "embedding": [1.0]}, {"index": 0, "embedding": [2.0]}],
+        [{"index": 0, "embedding": [1.0]}, {"index": 2, "embedding": [2.0]}],
+        [{"index": 0, "embedding": [1.0]}, {"embedding": [2.0]}],
+        [{"index": True, "embedding": [1.0]}, {"index": 0, "embedding": [2.0]}],
+    ],
+)
+def test_openai_embeddings_reject_duplicate_missing_or_invalid_indices(monkeypatch, embed_http, bad_data):
+    monkeypatch.setattr(config, "embed_provider", "openai")
+    monkeypatch.setattr(config, "openai_base_url", "http://gateway:8080/v1")
+    monkeypatch.setattr(config, "openai_embed_base_url", "")
+    monkeypatch.setattr(config, "openai_embed_model", "text-embedding-3-small")
+
+    with (
+        embed_http(lambda *_args: None, {"data": bad_data}),
+        pytest.raises(RuntimeError, match="invalid or duplicate embedding indices"),
+    ):
+        archive.get_embeddings(["A", "B"])
 
 
 def test_openai_compatible_dedicated_embed_url_normalizes_suffix(monkeypatch, embed_http):
@@ -188,5 +233,42 @@ def test_archive_isolates_external_embedding_providers_with_same_model_name(monk
         monkeypatch.setattr(config, "embed_provider", "ollama")
         ollama_hits = archive.search_archive(db, "query", character_name="Aria", thread_id="aria-ext", score_threshold=0.7)
         assert [hit["ai_response"] for hit in ollama_hits] == ["Stored via Ollama."]
+    finally:
+        db.close()
+
+
+def test_archive_isolates_same_model_name_across_different_openai_endpoints(monkeypatch):
+    db = Database(":memory:")
+    try:
+        aria = Character("Aria", "Ranger", "Forest", "Hi", slug="aria")
+        create_thread_document(db, aria, thread_id="aria-endpoints")
+        monkeypatch.setattr(config, "embed_provider", "openai")
+        monkeypatch.setattr(config, "openai_embed_model", "bge-m3")
+        monkeypatch.setattr(archive, "get_embedding", lambda _text: [1.0, 0.0, 0.0])
+
+        monkeypatch.setattr(config, "openai_embed_base_url", "http://embed-a:8001/v1")
+        archive.index_batch(
+            db,
+            [HumanMessage(content="From A"), AIMessage(content="Stored via server A.")],
+            character_name="Aria",
+            thread_id="aria-endpoints",
+            character_slug="aria",
+        )
+
+        monkeypatch.setattr(config, "openai_embed_base_url", "http://embed-b:8002/v1")
+        archive.index_batch(
+            db,
+            [HumanMessage(content="From B"), AIMessage(content="Stored via server B.")],
+            character_name="Aria",
+            thread_id="aria-endpoints",
+            character_slug="aria",
+        )
+
+        hits_b = archive.search_archive(db, "query", character_name="Aria", thread_id="aria-endpoints", score_threshold=0.7)
+        assert [hit["ai_response"] for hit in hits_b] == ["Stored via server B."]
+
+        monkeypatch.setattr(config, "openai_embed_base_url", "http://embed-a:8001/v1")
+        hits_a = archive.search_archive(db, "query", character_name="Aria", thread_id="aria-endpoints", score_threshold=0.7)
+        assert [hit["ai_response"] for hit in hits_a] == ["Stored via server A."]
     finally:
         db.close()

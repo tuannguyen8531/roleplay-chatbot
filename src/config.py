@@ -9,6 +9,7 @@ from contextlib import suppress
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -37,6 +38,74 @@ def _env_value(name: str, default: str | int | float | bool) -> str | int | floa
     if isinstance(default, bool):
         return raw.lower() == "true"
     return type(default)(raw)
+
+
+def _url_origin(url: str) -> tuple[str, str, int] | None:
+    parts = urlsplit(url.strip())
+    if not parts.scheme or not parts.hostname:
+        return None
+    scheme = parts.scheme.lower()
+    host = parts.hostname.lower()
+    port = parts.port or (443 if scheme == "https" else 80 if scheme == "http" else 0)
+    return scheme, host, port
+
+
+def _canonical_endpoint(url: str) -> str:
+    """Return a credential-free normalized URL for archive key namespacing."""
+    cleaned = url.strip().rstrip("/").removesuffix("/embeddings").removesuffix("/chat/completions")
+    if not cleaned:
+        return ""
+    parts = urlsplit(cleaned)
+    if not parts.scheme or not parts.hostname:
+        return cleaned.lower()
+    scheme = parts.scheme.lower()
+    host = parts.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    port = parts.port
+    default_port = 443 if scheme == "https" else 80 if scheme == "http" else None
+    netloc = host if port in (None, default_port) else f"{host}:{port}"
+    path = parts.path.rstrip("/")
+    return f"{scheme}://{netloc}{path}"
+
+
+def normalize_openai_embed_base_url(embed_base_url: str, chat_base_url: str) -> str:
+    raw = (embed_base_url or chat_base_url).strip().rstrip("/")
+    return raw.removesuffix("/embeddings").removesuffix("/chat/completions")
+
+
+def resolve_openai_embed_api_key(
+    embed_api_key: str,
+    chat_api_key: str,
+    embed_base_url: str,
+    chat_base_url: str,
+) -> str:
+    """Fall back to chat_api_key only when the embedding endpoint shares the same origin."""
+    if embed_api_key:
+        return embed_api_key
+    if not embed_base_url.strip():
+        return chat_api_key
+    embed_origin = _url_origin(embed_base_url)
+    chat_origin = _url_origin(chat_base_url)
+    if embed_origin is not None and embed_origin == chat_origin:
+        return chat_api_key
+    return ""
+
+
+def format_embed_storage_key(provider: str, model: str, *, openai_base_url: str = "") -> str:
+    """Build the canonical archive key isolating vectors across providers, endpoints, and models."""
+    name = provider.strip().lower()
+    clean_model = model.strip()
+    if not clean_model:
+        return ""
+    if name == Provider.OLLAMA:
+        return clean_model
+    if name == Provider.GEMINI:
+        return f"gemini:{clean_model.removeprefix('models/')}"
+    if name == Provider.OPENAI:
+        endpoint = _canonical_endpoint(openai_base_url)
+        return f"openai:{endpoint}:{clean_model}" if endpoint else f"openai:{clean_model}"
+    return f"{name}:{clean_model}"
 
 
 @dataclass
@@ -109,15 +178,27 @@ class Config:
         return self.embed_model_for(self.embed_provider.strip().lower())
 
     @property
+    def effective_openai_embed_base_url(self) -> str:
+        return normalize_openai_embed_base_url(self.openai_embed_base_url, self.openai_base_url)
+
+    @property
+    def effective_openai_embed_api_key(self) -> str:
+        return resolve_openai_embed_api_key(
+            self.openai_embed_api_key,
+            self.openai_api_key,
+            self.openai_embed_base_url,
+            self.openai_base_url,
+        )
+
+    @property
     def embed_model_key(self) -> str:
-        """Canonical archive key isolating vectors across embedding providers and models."""
+        """Canonical archive key isolating vectors across embedding providers, endpoints, and models."""
         provider = self.embed_provider.strip().lower()
-        model = self.embed_model_for(provider).strip()
-        if provider == Provider.OLLAMA:
-            return model
-        if provider == Provider.GEMINI:
-            model = model.removeprefix("models/")
-        return f"{provider}:{model}" if model else ""
+        return format_embed_storage_key(
+            provider,
+            self.embed_model_for(provider),
+            openai_base_url=self.effective_openai_embed_base_url if provider == Provider.OPENAI else "",
+        )
 
     # Database settings (SQLite unified storage)
     database_path: str = str(DATABASE_PATH)

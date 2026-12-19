@@ -74,6 +74,8 @@ or full `/chat/completions` URL for `OPENAI_BASE_URL`. Supply `OPENAI_API_KEY`
 when the endpoint requires bearer authentication.
 
 For OpenAI-compatible embeddings, set `EMBED_PROVIDER=openai` and
-`OPENAI_EMBED_MODEL`. `OPENAI_EMBED_BASE_URL` and `OPENAI_EMBED_API_KEY` are
-optional overrides—when left empty, they fall back to `OPENAI_BASE_URL` and
-`OPENAI_API_KEY`. Use either the API root or full `/embeddings` URL.
+`OPENAI_EMBED_MODEL`. `OPENAI_EMBED_BASE_URL` falls back to `OPENAI_BASE_URL`
+when empty. `OPENAI_EMBED_API_KEY` falls back to `OPENAI_API_KEY` only when the
+embedding endpoint shares the same origin as `OPENAI_BASE_URL`; for a different
+origin, set `OPENAI_EMBED_API_KEY` explicitly if authentication is required. Use
+either the API root or full `/embeddings` URL.
