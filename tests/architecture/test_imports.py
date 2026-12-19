@@ -9,7 +9,7 @@ from src.paths import PROJECT_ROOT
 class ArchitectureTests(unittest.TestCase):
     def test_imports_respect_new_package_and_layer_ownership(self):
         for path in (PROJECT_ROOT / "src").rglob("*.py"):
-            for node in ast.walk(ast.parse(path.read_text())):
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
                 imports = []
                 if isinstance(node, ast.ImportFrom):
                     imports = [node.module or ""]

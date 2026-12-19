@@ -24,13 +24,14 @@ class StorageTests(unittest.TestCase):
 
     def test_seed_is_independent_of_working_directory(self):
         previous = os.getcwd()
-        try:
-            os.chdir("/tmp")
-            defaults = characters._load_seed_documents()
-            aria = next(doc for doc in defaults if doc["name"] == "Aria")
-            prompt = characters._character_from_mapping(aria).build_system_prompt()
-        finally:
-            os.chdir(previous)
+        with TemporaryDirectory() as directory:
+            try:
+                os.chdir(directory)
+                defaults = characters._load_seed_documents()
+                aria = next(doc for doc in defaults if doc["name"] == "Aria")
+                prompt = characters._character_from_mapping(aria).build_system_prompt()
+            finally:
+                os.chdir(previous)
         self.assertEqual({doc["name"] for doc in defaults}, {"Aria", "Kai", "Elizabeth"})
         self.assertEqual(len({doc["slug"] for doc in defaults}), 3)
         for doc in defaults:
