@@ -1,6 +1,7 @@
 """Gemini Developer API for text chat."""
 
 import json
+import logging
 import os
 from collections.abc import Callable
 from time import monotonic
@@ -14,18 +15,49 @@ from src.services.llm.base import BaseProvider, ChatTurn, LeadingThinkStripper, 
 from src.services.logger import LogCall, log_ai_request, log_ai_response, safe_url
 from src.utils.enums import Provider
 
+_logger = logging.getLogger(__name__)
+_NORMAL_FINISH_REASONS = frozenset({"STOP"})
+_TRUNCATED_FINISH_REASONS = frozenset({"MAX_TOKENS"})
+_BLOCKED_FINISH_REASONS = frozenset(
+    {
+        "SAFETY",
+        "RECITATION",
+        "BLOCKLIST",
+        "PROHIBITED_CONTENT",
+        "SPII",
+        "IMAGE_SAFETY",
+        "IMAGE_PROHIBITED_CONTENT",
+        "IMAGE_RECITATION",
+    }
+)
 
-def _extract_gemini_text(event: dict[str, Any]) -> tuple[str, bool]:
+
+def _extract_gemini_text(event: dict[str, Any]) -> tuple[str, str | None]:
     block_reason = event.get("promptFeedback", {}).get("blockReason")
     if block_reason:
         raise RuntimeError(f"Gemini blocked the prompt: {block_reason}")
     candidates = event.get("candidates") or []
     if not candidates or not isinstance(candidates[0], dict):
-        return "", False
+        return "", None
     candidate = candidates[0]
     parts = candidate.get("content", {}).get("parts", [])
     text = "".join(part.get("text", "") for part in parts if isinstance(part, dict) and not part.get("thought"))
-    return text, bool(candidate.get("finishReason"))
+    finish_reason = candidate.get("finishReason")
+    return text, str(finish_reason) if finish_reason else None
+
+
+def _check_finish_reason(finish_reason: str | None, model: str) -> bool:
+    if not finish_reason:
+        return False
+    reason = finish_reason.strip().upper()
+    if reason in _NORMAL_FINISH_REASONS:
+        return True
+    if reason in _TRUNCATED_FINISH_REASONS:
+        _logger.warning("Gemini response truncated due to %s for model %s", reason, model)
+        return True
+    if reason in _BLOCKED_FINISH_REASONS:
+        raise RuntimeError(f"Gemini blocked the response: {reason}")
+    raise RuntimeError(f"Gemini ended abnormally: {reason}")
 
 
 class GeminiProvider(BaseProvider):
@@ -54,7 +86,8 @@ class GeminiProvider(BaseProvider):
     def generate(self, messages: list[ChatTurn], call: LogCall) -> str:
         url, payload, headers = self._request_parts(messages, stream=False)
         data = self.post(url, payload, call=call, headers=headers)
-        text, _ = _extract_gemini_text(data)
+        text, finish_reason = _extract_gemini_text(data)
+        _check_finish_reason(finish_reason, self.model)
         return strip_leading_think(text)
 
     def generate_stream(self, messages: list[ChatTurn], call: LogCall, on_delta: Callable[[str], None]) -> str:
@@ -102,8 +135,8 @@ class GeminiProvider(BaseProvider):
                     raise RuntimeError(message or str(error))
                 last_event = event
 
-                delta_text, is_done = _extract_gemini_text(event)
-                if is_done:
+                delta_text, finish_reason = _extract_gemini_text(event)
+                if _check_finish_reason(finish_reason, self.model):
                     finished = True
                 visible = stripper.feed(delta_text)
                 if visible:

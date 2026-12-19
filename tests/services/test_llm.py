@@ -241,3 +241,29 @@ def test_gemini_stream_rejects_incomplete_stream(monkeypatch, tmp_path):
         monkeypatch.setattr(gemini.httpx, "stream", client.stream)
         with pytest.raises(RuntimeError, match="Gemini stream ended before the reply was complete"):
             get_llm("gemini-3.6-flash", provider="gemini").invoke([HumanMessage(content="Hi")], on_delta=lambda _d: None)
+
+
+def test_gemini_stream_distinguishes_blocked_abnormal_and_truncated_finish_reasons(monkeypatch, tmp_path, caplog):
+    monkeypatch.setattr(logger, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(logger, "LOG_LOCK_PATH", tmp_path / "locks" / "logs.lock")
+    monkeypatch.setattr(config, "gemini_api_key", "gemini-secret")
+
+    safety_sse = 'data: {"candidates": [{"content": {"parts": [{"text": "Partial"}]}, "finishReason": "SAFETY"}]}\n'
+    with httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=safety_sse))) as client:
+        monkeypatch.setattr(gemini.httpx, "stream", client.stream)
+        with pytest.raises(RuntimeError, match="Gemini blocked the response: SAFETY"):
+            get_llm("gemini-3.6-flash", provider="gemini").invoke([HumanMessage(content="Hi")], on_delta=lambda _d: None)
+
+    other_sse = 'data: {"candidates": [{"content": {"parts": [{"text": "Partial"}]}, "finishReason": "OTHER"}]}\n'
+    with httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=other_sse))) as client:
+        monkeypatch.setattr(gemini.httpx, "stream", client.stream)
+        with pytest.raises(RuntimeError, match="Gemini ended abnormally: OTHER"):
+            get_llm("gemini-3.6-flash", provider="gemini").invoke([HumanMessage(content="Hi")], on_delta=lambda _d: None)
+
+    truncated_sse = 'data: {"candidates": [{"content": {"parts": [{"text": "Long answer"}]}, "finishReason": "MAX_TOKENS"}]}\n'
+    with httpx.Client(transport=httpx.MockTransport(lambda _r: httpx.Response(200, text=truncated_sse))) as client:
+        monkeypatch.setattr(gemini.httpx, "stream", client.stream)
+        with caplog.at_level("WARNING"):
+            reply = get_llm("gemini-3.6-flash", provider="gemini").invoke([HumanMessage(content="Hi")], on_delta=lambda _d: None)
+    assert reply.content == "Long answer"
+    assert "MAX_TOKENS" in caplog.text
