@@ -24,6 +24,7 @@ def public_config() -> dict:
             data[name] = value
     data["active_model"] = config.active_model
     data["utility_model"] = config.utility_model
+    data["active_embed_model"] = config.active_embed_model
     return data
 
 

@@ -7,7 +7,7 @@ from time import monotonic
 import httpx
 
 from src.config import config
-from src.services.llm.base import BaseProvider, ChatTurn
+from src.services.llm.base import BaseProvider, ChatTurn, LeadingThinkStripper, read_error_body, strip_leading_think
 from src.services.logger import LogCall, log_ai_request, log_ai_response, safe_url
 from src.utils.enums import Provider
 
@@ -21,7 +21,7 @@ class OllamaProvider(BaseProvider):
             {"model": self.model, "messages": messages, "stream": False, "options": {"num_ctx": config.ollama_num_ctx}},
             call=call,
         )
-        return data.get("message", {}).get("content") or ""
+        return strip_leading_think(data.get("message", {}).get("content") or "")
 
     def generate_stream(self, messages: list[ChatTurn], call: LogCall, on_delta: Callable[[str], None]) -> str:
         url = f"{config.ollama_base_url.rstrip('/')}/api/chat"
@@ -36,8 +36,18 @@ class OllamaProvider(BaseProvider):
         log_ai_request(call, request=payload, **details)
         start = monotonic()
         chunks: list[str] = []
+        stripper = LeadingThinkStripper()
         with httpx.stream("POST", url, json=payload, timeout=httpx.Timeout(300, connect=10)) as response:
-            response.raise_for_status()
+            if not response.is_success:
+                error_body = read_error_body(response)
+                log_ai_response(
+                    call,
+                    response=error_body,
+                    status_code=response.status_code,
+                    duration_ms=round((monotonic() - start) * 1000, 1),
+                    **details,
+                )
+                response.raise_for_status()
             for line in response.iter_lines():
                 if not line:
                     continue
@@ -46,9 +56,15 @@ class OllamaProvider(BaseProvider):
                     raise RuntimeError(str(event["error"]))
                 delta = event.get("message", {}).get("content")
                 if delta:
-                    chunks.append(delta)
-                    on_delta(delta)
+                    visible = stripper.feed(delta)
+                    if visible:
+                        chunks.append(visible)
+                        on_delta(visible)
                 if event.get("done"):
+                    tail = stripper.finish()
+                    if tail:
+                        chunks.append(tail)
+                        on_delta(tail)
                     content = "".join(chunks)
                     log_ai_response(
                         call,

@@ -32,6 +32,7 @@ from src.services.threads import (
     touch_thread_document,
 )
 from src.utils.helpers import message_content_to_text
+from src.utils.locks import thread_turn_lock
 
 
 @dataclass
@@ -131,14 +132,16 @@ def _run_message_for_character(
     message: str,
 ) -> SendMessageResponse:
     """Run one message and serialize the API response."""
-    result = run_chat_turn(
-        character=character,
-        thread_id=thread_id,
-        message=message,
-        checkpointer=runtime.checkpointer,
-        bg_executor=runtime.bg_executor,
-    )
-    return _finish_message(runtime, character, thread_id, result)
+    with thread_turn_lock(thread_id):
+        result = run_chat_turn(
+            character=character,
+            thread_id=thread_id,
+            message=message,
+            checkpointer=runtime.checkpointer,
+            bg_executor=runtime.bg_executor,
+            acquire_lock=False,
+        )
+        return _finish_message(runtime, character, thread_id, result)
 
 
 def _finish_message(runtime: ApiRuntime, character: Character, thread_id: str, result: RoleplayState) -> SendMessageResponse:

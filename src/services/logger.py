@@ -79,7 +79,11 @@ def _write(filename: str, entry: dict[str, Any]) -> None:
     global _active_directory
     now = datetime.now()
     directory = LOG_DIR / now.date().isoformat()
-    api_keys = tuple(key for key in (config.gemini_api_key, config.openai_api_key, os.getenv("GOOGLE_API_KEY")) if key)
+    api_keys = tuple(
+        key
+        for key in (config.gemini_api_key, config.openai_api_key, config.openai_embed_api_key, os.getenv("GOOGLE_API_KEY"))
+        if key
+    )
     sanitized = _redact(entry, api_keys)
     for key in ("call_id", "character_slug", "thread_id"):
         if key in entry:

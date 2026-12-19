@@ -1,8 +1,9 @@
 """
 Conversation Archive — SQLite + sqlite-vec vector memory for past conversation retrieval.
 
-Each trimmed batch of exchanges is embedded via Ollama and stored in the unified
-SQLite database, queried with native C SIMD cosine distance (`sqlite-vec`).
+Each trimmed batch of exchanges is embedded via the configured embedding provider
+and stored in the unified SQLite database, queried with native C SIMD cosine
+distance (`sqlite-vec`).
 """
 
 import hashlib
@@ -10,40 +11,24 @@ import json
 import logging
 from datetime import UTC, datetime
 
-import httpx
 import sqlite_vec
 
 from src.config import config
 from src.services.database import Database
+from src.services.embeddings import get_embedder
 from src.utils.helpers import message_content_to_text
 
 logger = logging.getLogger("archive")
 
 
 def get_embedding(text: str) -> list[float]:
-    """Get embedding vector from Ollama's embedding API."""
-    resp = httpx.post(
-        f"{config.ollama_base_url}/api/embed",
-        json={"model": config.ollama_embed_model, "input": text},
-        timeout=10,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    return data["embeddings"][0]
+    """Get embedding vector from the configured embedding provider."""
+    return get_embedder().embed(text)
 
 
 def get_embeddings(texts: list[str]) -> list[list[float]]:
     """Get embedding vectors for a list of texts in a single batch request."""
-    if not texts:
-        return []
-    resp = httpx.post(
-        f"{config.ollama_base_url}/api/embed",
-        json={"model": config.ollama_embed_model, "input": texts},
-        timeout=15,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    return data["embeddings"]
+    return get_embedder().embed_batch(texts)
 
 
 def _make_point_id(text: str, character: str, thread_id: str = "", embed_model: str = "") -> str:
@@ -70,7 +55,7 @@ def search_archive(
         logger.warning("Failed to embed query: %s", error)
         return []
 
-    embed_model = config.ollama_embed_model
+    embed_model = config.embed_model_key
     query_blob = sqlite_vec.serialize_float32(query_embedding)
     where = "character_name = ? AND embed_model = ? AND length(embedding) = ?"
     params: list[object] = [query_blob, character_name.lower(), embed_model, len(query_blob)]
@@ -142,7 +127,7 @@ def index_batch(
     if not exchanges:
         return
 
-    embed_model = config.ollama_embed_model
+    embed_model = config.embed_model_key
     combined_parts = [f"User: {user_msg}\n{character_name}: {ai_resp}" for user_msg, ai_resp in exchanges]
     combined_text = "\n---\n".join(combined_parts)
     point_id = _make_point_id(combined_text, character_name, thread_id, embed_model)

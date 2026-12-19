@@ -206,10 +206,69 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             response = await self.client.post(path, headers={"Accept": "application/x-ndjson"}, json={"message": "Hello"})
         events = [json.loads(line) for line in response.text.splitlines()]
         self.assertEqual([event["type"] for event in events], ["delta", "error"])
-        self.assertFalse(any(message["role"] == "assistant" for message in (await self.client.get(path)).json()))
+        self.assertEqual((await self.client.get(path)).json(), [])
         stored = get_thread_document(self.db, thread_id)
         assert stored is not None
         self.assertEqual(stored["turn_count"], 0)
+
+    async def test_failed_non_streaming_turn_does_not_persist_user_message(self):
+        created = await self.client.post("/api/threads", json={"character_slug": "aria"})
+        thread_id = created.json()["thread_id"]
+        path = f"/api/threads/{thread_id}/messages"
+        provider = MagicMock()
+        provider.invoke.side_effect = [AIMessage(content="First reply."), RuntimeError("403 forbidden")]
+
+        with (
+            patch("src.graph.nodes.entry._db", None),
+            patch("src.graph.nodes.generate.get_llm", return_value=provider),
+            patch.object(config, "llm_provider", "openai"),
+        ):
+            ok = await self.client.post(path, json={"message": "First message"})
+            self.assertEqual(ok.status_code, 200)
+
+            with self.assertRaises(RuntimeError):
+                await self.client.post(path, json={"message": "Failed message"})
+
+        self.assertEqual(
+            (await self.client.get(path)).json(),
+            [{"role": "human", "content": "First message"}, {"role": "assistant", "content": "First reply."}],
+        )
+
+    async def test_openai_stream_strips_reasoning_and_returns_ndjson(self):
+        created = await self.client.post("/api/threads", json={"character_slug": "aria"})
+        path = f"/api/threads/{created.json()['thread_id']}/messages"
+        sse = "\n".join(
+            [
+                'data: {"choices": [{"delta": {"reasoning_content": "hidden thoughts"}}]}',
+                'data: {"choices": [{"delta": {"content": "<think>more hidden</think>\\n\\nFirst."}}]}',
+                'data: {"choices": [{"delta": {"content": "\\n\\nSecond."}, "finish_reason": "stop"}]}',
+                "data: [DONE]",
+                "",
+            ]
+        )
+        transport = httpx.MockTransport(lambda _: httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"}))
+        with (
+            httpx.Client(transport=transport) as upstream,
+            patch("src.services.llm.openai.httpx.stream", upstream.stream),
+            patch("src.services.llm.openai.log_ai_request"),
+            patch("src.services.llm.openai.log_ai_response"),
+            patch.object(config, "streaming", True),
+            patch.object(config, "llm_provider", "openai"),
+            patch.object(config, "openai_base_url", "http://gateway:8080/v1"),
+            patch.object(config, "openai_model", "reasoning-model"),
+        ):
+            response = await self.client.post(path, headers={"Accept": "application/x-ndjson"}, json={"message": "Hello"})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "application/x-ndjson")
+        events = [json.loads(line) for line in response.text.splitlines()]
+        self.assertEqual(events[:-1], [{"type": "delta", "text": "First."}, {"type": "delta", "text": "\n\nSecond."}])
+        self.assertEqual(events[-1]["type"], "done")
+        self.assertEqual(events[-1]["result"]["response"], "First.\n\nSecond.")
+        self.assertEqual(
+            (await self.client.get(path)).json(),
+            [{"role": "human", "content": "Hello"}, {"role": "assistant", "content": "First.\n\nSecond."}],
+        )
 
     async def test_direct_chat_rejects_character_mismatch(self):
         kai = Character("Kai", "Mage", "Tower", "Yo", slug="kai")

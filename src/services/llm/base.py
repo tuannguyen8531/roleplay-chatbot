@@ -1,5 +1,6 @@
 """Shared chat-message conversion and HTTP transport."""
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Sequence
 from contextlib import suppress
@@ -14,6 +15,84 @@ from src.utils.enums import Provider
 from src.utils.helpers import message_content_to_text
 
 _ROLES = {"system": "system", "human": "user", "ai": "assistant"}
+_THINK_OPEN = "<think>"
+_THINK_CLOSE = "</think>"
+_THINK_PREFIX = re.compile(r"^\s*<think>.*?</think>\s*", re.DOTALL | re.IGNORECASE)
+
+
+def strip_leading_think(text: str) -> str:
+    """Remove a leading <think>...</think> reasoning block from a full reply."""
+    return _THINK_PREFIX.sub("", text)
+
+
+def read_error_body(response: httpx.Response) -> Any:
+    """Read an error HTTP response body for logging before raising."""
+    response.read()
+    try:
+        return response.json()
+    except ValueError:
+        return response.text
+
+
+class LeadingThinkStripper:
+    """Incrementally strip a leading <think>...</think> block across stream chunks."""
+
+    def __init__(self) -> None:
+        self._state = "leading"
+        self._buffer = ""
+
+    def feed(self, chunk: str) -> str:
+        if not chunk:
+            return ""
+        if self._state == "passthrough":
+            return chunk
+
+        self._buffer += chunk
+        if self._state == "leading":
+            stripped = self._buffer.lstrip()
+            if not stripped:
+                return ""
+            lowered = stripped.lower()
+            if lowered.startswith(_THINK_OPEN):
+                self._state = "in_think"
+                self._buffer = stripped[len(_THINK_OPEN) :]
+            elif _THINK_OPEN.startswith(lowered):
+                return ""
+            else:
+                self._state = "passthrough"
+                output = self._buffer
+                self._buffer = ""
+                return output
+
+        if self._state == "in_think":
+            end_index = self._buffer.lower().find(_THINK_CLOSE)
+            if end_index == -1:
+                keep = len(_THINK_CLOSE) - 1
+                if len(self._buffer) > keep:
+                    self._buffer = self._buffer[-keep:]
+                return ""
+            self._state = "after_think"
+            self._buffer = self._buffer[end_index + len(_THINK_CLOSE) :]
+
+        if self._state == "after_think":
+            stripped = self._buffer.lstrip()
+            if not stripped:
+                self._buffer = ""
+                return ""
+            self._state = "passthrough"
+            self._buffer = ""
+            return stripped
+
+        return ""
+
+    def finish(self) -> str:
+        if self._state == "leading" and self._buffer:
+            output = self._buffer
+            self._buffer = ""
+            self._state = "passthrough"
+            return output
+        self._buffer = ""
+        return ""
 
 
 class ChatTurn(TypedDict):

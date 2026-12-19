@@ -76,8 +76,8 @@ web/src/
 └── assets/       Tailwind theme and styles
 ```
 
-The web client uses `/api`. For Ollama live replies, the backend translates
-provider chunks into newline-delimited JSON events. The web view groups reply
+The web client uses `/api`. For live replies, the backend translates provider
+chunks into newline-delimited JSON events. The web view groups reply
 paragraphs into bubbles while tokens arrive. The graph commits the complete
 assistant message, and the API emits the final event after updating thread
 metadata. The canonical API schema is available at `/docs`.
