@@ -1,5 +1,6 @@
 """Exercise the real LangGraph with local checkpoints and a fake model."""
 
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -11,6 +12,7 @@ from src.config import config
 from src.models.character import Character
 from src.services.database import Database
 from src.services.threads import thread_prefixes, touch_thread_document
+from src.utils import locks
 
 
 class ChatTests(unittest.TestCase):
@@ -164,3 +166,69 @@ class ChatTests(unittest.TestCase):
                     ("ai", "Second reply."),
                 ],
             )
+
+    def test_concurrent_turns_on_same_thread_serialize_so_rollback_preserves_succeeded_turn(self):
+        db = Database(":memory:")
+        self.addCleanup(db.close)
+        thread_id = "aria-concurrent"
+
+        req_a_started = threading.Event()
+        release_a = threading.Event()
+        req_b_entered_llm = threading.Event()
+        errors: list[Exception] = []
+        results: list[dict] = []
+
+        def fake_invoke(messages, **_kwargs):
+            last_text = messages[-1].content
+            if last_text == "Request A":
+                req_a_started.set()
+                release_a.wait(timeout=3)
+                raise RuntimeError("Request A failed")
+            req_b_entered_llm.set()
+            return AIMessage(content="Reply to B.")
+
+        self.model.invoke.side_effect = fake_invoke
+
+        def worker_a():
+            try:
+                run_chat_turn(
+                    character=self.character,
+                    thread_id=thread_id,
+                    message="Request A",
+                    checkpointer=db.checkpointer,
+                )
+            except Exception as error:
+                errors.append(error)
+
+        def worker_b():
+            result = run_chat_turn(
+                character=self.character,
+                thread_id=thread_id,
+                message="Request B",
+                checkpointer=db.checkpointer,
+            )
+            touch_thread_document(db, self.character, thread_id, result=result)
+            results.append(dict(result))
+
+        thread_a = threading.Thread(target=worker_a, daemon=True)
+        thread_b = threading.Thread(target=worker_b, daemon=True)
+        thread_a.start()
+        self.assertTrue(req_a_started.wait(timeout=2))
+
+        thread_b.start()
+        # Request B must wait on the per-thread lock while Request A is active
+        self.assertFalse(req_b_entered_llm.wait(timeout=0.05))
+
+        release_a.set()
+        thread_a.join(timeout=3)
+        thread_b.join(timeout=3)
+
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(len(results), 1)
+        state = get_graph_state(thread_id, db.checkpointer)
+        self.assertEqual(state.values["turn_count"], 1)
+        self.assertEqual(
+            [(m.type, m.content) for m in state.values["messages"]],
+            [("human", "Request B"), ("ai", "Reply to B.")],
+        )
+        self.assertNotIn(thread_id, locks._thread_locks)
